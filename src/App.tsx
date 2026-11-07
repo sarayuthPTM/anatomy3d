@@ -1,0 +1,326 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Activity,
+  Layers,
+  HelpCircle,
+  ExternalLink,
+  RotateCcw,
+  Sparkles,
+  Heart,
+  BookOpen,
+  Info
+} from 'lucide-react';
+import { AnatomyCanvas } from './components/AnatomyCanvas';
+import { LayerControls } from './components/LayerControls';
+import { InfoCard } from './components/InfoCard';
+import { TeacherToolbar } from './components/TeacherToolbar';
+import { QuizModal } from './components/QuizModal';
+import { SearchBar } from './components/SearchBar';
+import { initialSystemLayers, cameraPresets, anatomicalParts } from './data/anatomyData';
+import { AnatomicalPart, CameraPreset, Gender, SystemLayerMap } from './types/anatomy';
+
+export const App: React.FC = () => {
+  const [gender, setGender] = useState<Gender>('male');
+  const [systemLayers, setSystemLayers] = useState<SystemLayerMap>(initialSystemLayers);
+  const [selectedPart, setSelectedPart] = useState<AnatomicalPart | null>(null);
+  const [isXray, setIsXray] = useState(false);
+  const [explodeProgress, setExplodeProgress] = useState(0);
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset | null>(null);
+
+  // Panels
+  const [isLayerPanelOpen, setIsLayerPanelOpen] = useState(true);
+  const [isQuizOpen, setIsQuizOpen] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+
+  // Teacher tools
+  const [isAnnotating, setIsAnnotating] = useState(false);
+  const [brushColor, setBrushColor] = useState('#facc15');
+  const [brushSize, setBrushSize] = useState(4);
+  const [isLaserPointer, setIsLaserPointer] = useState(false);
+
+  const handleSelectPart = (part: AnatomicalPart | null) => {
+    if (part?.gender && part.gender !== gender) {
+      setGender(part.gender);
+    }
+    if (part) {
+      const targetSys = part.id === 'brain' ? 'nervous' : part.system;
+      if (!systemLayers[targetSys].visible || systemLayers[targetSys].opacity < 0.2) {
+        setSystemLayers((prev) => ({
+          ...prev,
+          [targetSys]: {
+            ...prev[targetSys],
+            visible: true,
+            opacity: 1.0,
+          },
+        }));
+      }
+    }
+    setSelectedPart(part);
+  };
+
+  const handleFocusPart = (part: AnatomicalPart) => {
+    if (part.gender && part.gender !== gender) {
+      setGender(part.gender);
+    }
+    setSelectedPart(part);
+  };
+
+  const handleChangeGender = (newGender: Gender) => {
+    setGender(newGender);
+    // If currently inspecting a sex-specific organ of the opposite gender, switch to the counterpart
+    if (selectedPart?.gender && selectedPart.gender !== newGender) {
+      const targetId = newGender === 'female' ? 'uterus' : 'prostate';
+      const counterpart = anatomicalParts.find((p) => p.id === targetId) || null;
+      setSelectedPart(counterpart);
+    }
+  };
+
+  const handleSelectOrganById = (organId: string) => {
+    const found = anatomicalParts.find((p) => p.id === organId);
+    if (found) {
+      handleSelectPart(found);
+    }
+  };
+
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.data && e.data.type === 'SET_GENDER' && (e.data.gender === 'male' || e.data.gender === 'female')) {
+        handleChangeGender(e.data.gender);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [selectedPart]);
+
+  const handleResetAll = () => {
+    setSystemLayers(initialSystemLayers);
+    setSelectedPart(null);
+    setIsXray(false);
+    setExplodeProgress(0);
+    setAutoRotate(false);
+    setCameraPreset(cameraPresets[0]);
+    setIsAnnotating(false);
+    setIsLaserPointer(false);
+  };
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
+      {/* Top Navigation Bar */}
+      <header className="absolute top-0 left-0 right-0 z-40 px-4 py-3 bg-gradient-to-b from-slate-950/95 via-slate-950/80 to-transparent flex items-center justify-between pointer-events-none">
+        {/* Brand / Logo */}
+        <div className="flex items-center gap-3 pointer-events-auto">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/25 border border-sky-400/30">
+            <Activity className="w-6 h-6 animate-pulse" />
+          </div>
+          <div>
+            <h1 className="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-2">
+              3D Anatomy Studio
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-medium border border-sky-500/30">
+                เพื่อการสอน
+              </span>
+            </h1>
+            <p className="text-[11px] text-slate-400 hidden sm:block">
+              ระบบกายวิภาคศาสตร์ 3 มิติ • ละเอียด ครบ 6 ระบบอวัยวะ
+            </p>
+          </div>
+        </div>
+
+        {/* Center: Search Bar */}
+        <div className="pointer-events-auto">
+          <SearchBar onSelectPart={handleSelectPart} />
+        </div>
+
+        {/* Right Actions */}
+        <div className="flex items-center gap-2 pointer-events-auto">
+          {/* Quick Gender Switcher in Header */}
+          <div className="flex items-center p-1 rounded-xl bg-slate-900/90 border border-slate-700/80 backdrop-blur-md">
+            <button
+              onClick={() => handleChangeGender('male')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                gender === 'male'
+                  ? 'bg-sky-500 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+              title="สลับเป็นสรีระเพศชาย (Male Anatomy)"
+            >
+              <span>♂</span>
+              <span className="hidden md:inline">ชาย</span>
+            </button>
+            <button
+              onClick={() => handleChangeGender('female')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                gender === 'female'
+                  ? 'bg-pink-500 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+              title="สลับเป็นสรีระเพศหญิง (Female Anatomy)"
+            >
+              <span>♀</span>
+              <span className="hidden md:inline">หญิง</span>
+            </button>
+          </div>
+
+          <button
+            onClick={() => setIsHelpOpen(true)}
+            className="p-2 sm:px-3 sm:py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 backdrop-blur-md transition-all"
+            title="วิธีใช้งานและการควบคุม"
+          >
+            <HelpCircle className="w-4 h-4 text-sky-400" />
+            <span className="hidden sm:inline">วิธีใช้งาน</span>
+          </button>
+
+          <button
+            onClick={handleResetAll}
+            className="p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white text-xs font-medium backdrop-blur-md transition-all"
+            title="รีเซ็ตมุมมองและเลเยอร์ทั้งหมด"
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* Main 3D Canvas */}
+      <main className="w-full h-full relative">
+        <AnatomyCanvas
+          gender={gender}
+          systemLayers={systemLayers}
+          selectedPart={selectedPart}
+          onSelectPart={handleSelectPart}
+          isXray={isXray}
+          explodeProgress={explodeProgress}
+          autoRotate={autoRotate}
+          cameraPreset={cameraPreset}
+          isAnnotating={isAnnotating}
+          brushColor={brushColor}
+          brushSize={brushSize}
+          isLaserPointer={isLaserPointer}
+        />
+      </main>
+
+      {/* Left Layer Controls */}
+      <LayerControls
+        gender={gender}
+        onChangeGender={handleChangeGender}
+        onSelectOrganId={handleSelectOrganById}
+        layers={systemLayers}
+        onChangeLayers={setSystemLayers}
+        isXray={isXray}
+        onToggleXray={() => setIsXray(!isXray)}
+        isOpen={isLayerPanelOpen}
+        onToggleOpen={() => setIsLayerPanelOpen(!isLayerPanelOpen)}
+      />
+
+      {/* Right Info Card Panel */}
+      <InfoCard
+        part={selectedPart}
+        onClose={() => setSelectedPart(null)}
+        onFocus={handleFocusPart}
+      />
+
+      {/* Bottom Teacher Toolbar */}
+      <TeacherToolbar
+        onSelectPreset={(preset) => {
+          setCameraPreset(preset);
+          setSelectedPart(null);
+        }}
+        activePresetId={cameraPreset ? cameraPreset.id : null}
+        autoRotate={autoRotate}
+        onToggleAutoRotate={() => setAutoRotate(!autoRotate)}
+        explodeProgress={explodeProgress}
+        onChangeExplode={setExplodeProgress}
+        isAnnotating={isAnnotating}
+        onToggleAnnotate={() => {
+          setIsAnnotating(!isAnnotating);
+          if (isLaserPointer) setIsLaserPointer(false);
+        }}
+        brushColor={brushColor}
+        onChangeBrushColor={setBrushColor}
+        isLaserPointer={isLaserPointer}
+        onToggleLaserPointer={() => {
+          setIsLaserPointer(!isLaserPointer);
+          if (isAnnotating) setIsAnnotating(false);
+        }}
+        onOpenQuiz={() => setIsQuizOpen(true)}
+        onResetView={handleResetAll}
+      />
+
+      {/* Interactive Quiz Modal */}
+      <QuizModal
+        isOpen={isQuizOpen}
+        onClose={() => setIsQuizOpen(false)}
+        onInspectOrgan={handleFocusPart}
+      />
+
+      {/* Help / Guide Modal */}
+      {isHelpOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
+          <div className="glass-panel w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border border-sky-500/30 text-white">
+            <div className="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+              <h3 className="font-black text-base text-white flex items-center gap-2">
+                <HelpCircle className="w-5 h-5 text-sky-400" />
+                คู่มือการใช้งานระบบกายวิภาคศาสตร์ 3D
+              </h3>
+              <button
+                onClick={() => setIsHelpOpen(false)}
+                className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs leading-relaxed max-h-[75vh] overflow-y-auto">
+              {/* Controls */}
+              <div className="space-y-2">
+                <h4 className="font-bold text-sky-400 uppercase tracking-wider">
+                  การควบคุมการหมุนและซูม (Mouse / Touch)
+                </h4>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="p-2.5 rounded-xl bg-slate-850 border border-slate-750">
+                    <span className="font-bold text-white block">คลิกซ้ายค้างแล้วลาก:</span>
+                    <span className="text-slate-400">หมุนมุมมองรอบตัวโมเดล 360°</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-850 border border-slate-750">
+                    <span className="font-bold text-white block">หมุนลูกกลิ้งเมาส์ (Scroll):</span>
+                    <span className="text-slate-400">ซูมเข้า - ซูมออกระยะใกล้ไกล</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-850 border border-slate-750">
+                    <span className="font-bold text-white block">คลิกขวาค้างแล้วลาก:</span>
+                    <span className="text-slate-400">เลื่อนตำแหน่งโมเดล (Pan)</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-850 border border-slate-750">
+                    <span className="font-bold text-white block">คลิกที่ชิ้นส่วนอวัยวะ:</span>
+                    <span className="text-slate-400">เปิดแผงข้อมูลรายละเอียด 2 ภาษา</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Teaching features */}
+              <div className="space-y-2">
+                <h4 className="font-bold text-emerald-400 uppercase tracking-wider">
+                  ฟังก์ชันเด่นสำหรับคุณครู
+                </h4>
+                <ul className="space-y-1.5 text-slate-300">
+                  <li>• <strong>ปรับความโปร่งใส (Transparency Slider):</strong> แผงด้านซ้ายสามารถลดความทึบของกระดูกเหลือ 30-50% เพื่อให้เห็นหัวใจและปอดที่อยู่ข้างในได้อย่างชัดเจน</li>
+                  <li>• <strong>คลี่ชิ้นส่วน (Exploded View):</strong> แถบเลื่อนด้านล่างช่วยแยกชิ้นส่วนอวัยวะออกจากกันในมิติ 3D ให้เห็นลำดับความลึก</li>
+                  <li>• <strong>ปากกาสอน (Teacher Pen):</strong> วาดไฮไลต์บนจอแบบเรียลไทม์ขณะบรรยายในชั้นเรียน</li>
+                  <li>• <strong>แคปภาพความละเอียดสูง:</strong> บันทึกภาพมุมมอง 3D รวมเส้นวาด นำไปใช้ทำใบงานและสไลด์สอนได้ทันที</li>
+                  <li>• <strong>แบบทดสอบ 3D (Quiz):</strong> กิจกรรมทายชื่อและหน้าที่อวัยวะพร้อมระบบเฉลย</li>
+                </ul>
+              </div>
+
+              <button
+                onClick={() => setIsHelpOpen(false)}
+                className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold transition-all"
+              >
+                เข้าใจแล้ว เริ่มใช้งานเลย
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default App;
