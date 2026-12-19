@@ -660,10 +660,10 @@ interface ModelFileSpec {
 const SCENE_SCALE = 2.9;
 const CENTER_Y_METERS = 0.86;
 
-// Priority order: Seamless Male/Female Skins & Core Skeleton/Organs load FIRST!
+// Priority order: Seamless Male/Female Skins (already pose-fitted to Z-Anatomy metric space!) load FIRST!
 const MODEL_FILES: ModelFileSpec[] = [
-  { file: 'skin_male.glb', label: 'ผิวหนังเพศชาย (NIH HRA)', isFemale: false, isSkinShell: true, scaleFactor: 0.945, metricOffset: [0, 0.866, 0.004] },
-  { file: 'skin_female.glb', label: 'ผิวหนังเพศหญิง (NIH HRA)', isFemale: true, isSkinShell: true, scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
+  { file: 'skin_male.glb', label: 'ผิวหนังเพศชาย (NIH HRA)', isFemale: false, isSkinShell: true, scaleFactor: 1.0, metricOffset: [0, 0, 0] },
+  { file: 'skin_female.glb', label: 'ผิวหนังเพศหญิง (NIH HRA)', isFemale: true, isSkinShell: true, scaleFactor: 1.0, metricOffset: [0, 0, 0] },
   { file: 'skeletal_male.glb', label: 'โครงกระดูกแกนและรยางค์', isFemale: false, metricOffset: [0, 0, 0] },
   { file: 'skeletal_female.glb', label: 'กระดูกเชิงกรานเพศหญิง', isFemale: true, scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
   { file: 'reproductive_female.glb', label: 'ระบบสืบพันธุ์เพศหญิง', isFemale: true, scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
@@ -1007,6 +1007,7 @@ export function buildAnatomyScene(
   function getVisibleClickableObjects(layers: SystemLayerMap, gender: Gender): THREE.Object3D[] {
     const out: THREE.Object3D[] = [];
     (Object.keys(clickableBySystem) as BodySystem[]).forEach((sysKey) => {
+      if (!systemGroups[sysKey].visible) return;
       const layer = layers[sysKey];
       const sysActive =
         (layer.visible && layer.opacity > 0.05) ||
@@ -1036,9 +1037,23 @@ export function buildAnatomyScene(
     currentIsXray = isXray;
     currentSelectedPartId = selectedPartId;
 
+    // When Skin is toggled on 100% solid opaque (not X-Ray, not inspecting a specific inner organ),
+    // cleanly cull underlying systems so zero micro-clipping or double-body artifacts ever appear.
+    const hideInnerUnderSolidSkin =
+      !isXray &&
+      !selectedPartId &&
+      layers.integumentary.visible &&
+      layers.integumentary.opacity >= 0.98 &&
+      currentExplodeProgress < 0.02;
+
     (Object.keys(systemGroups) as BodySystem[]).forEach((sysKey) => {
       const group = systemGroups[sysKey];
       const layerState = layers[sysKey];
+
+      if (hideInnerUnderSolidSkin && sysKey !== 'integumentary') {
+        group.visible = false;
+        return;
+      }
 
       group.visible =
         layerState.visible ||
@@ -1134,7 +1149,9 @@ export function buildAnatomyScene(
   }
 
   function updateExplode(progress: number) {
+    const wasZero = currentExplodeProgress < 0.02;
     currentExplodeProgress = progress;
+    const isNowZero = progress < 0.02;
     explodeDataMap.forEach((data, obj) => {
       obj.position.set(
         data.basePos.x + data.offset.x * progress,
@@ -1142,6 +1159,18 @@ export function buildAnatomyScene(
         data.basePos.z + data.offset.z * progress
       );
     });
+    if (wasZero !== isNowZero && layersHasSolidSkin()) {
+      updateMaterials(currentLayers, currentIsXray, currentSelectedPartId);
+    }
+  }
+
+  function layersHasSolidSkin(): boolean {
+    return (
+      !currentIsXray &&
+      !currentSelectedPartId &&
+      currentLayers.integumentary.visible &&
+      currentLayers.integumentary.opacity >= 0.98
+    );
   }
 
   function tick(time: number) {

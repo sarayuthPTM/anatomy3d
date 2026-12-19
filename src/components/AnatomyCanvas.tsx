@@ -141,7 +141,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 0.88;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -153,11 +153,11 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envTarget.texture;
 
-    // 5. Balanced 4-Point Medical Studio Lighting (warm key + cool fill + rim + soft bounce)
-    const hemiLight = new THREE.HemisphereLight(0xf2f7ff, 0x2a1f1c, 0.65);
+    // 5. Balanced Medical Studio Lighting (rich sculpted skin & vibrant organs, zero chalky overexposure)
+    const hemiLight = new THREE.HemisphereLight(0xeaf2ff, 0x241916, 0.40);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4ea, 1.35);
+    const keyLight = new THREE.DirectionalLight(0xffeedd, 0.95);
     keyLight.position.set(4.5, 6.5, 6.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -166,15 +166,15 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xc8e3ff, 0.72);
+    const fillLight = new THREE.DirectionalLight(0xbcd9fa, 0.38);
     fillLight.position.set(-5.5, 2.5, 4.5);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x60b8ff, 1.15);
+    const rimLight = new THREE.DirectionalLight(0x60b8ff, 0.68);
     rimLight.position.set(0, 4.5, -7.5);
     scene.add(rimLight);
 
-    const bottomBounce = new THREE.DirectionalLight(0xf0d9c8, 0.35);
+    const bottomBounce = new THREE.DirectionalLight(0xdfbeaa, 0.15);
     bottomBounce.position.set(0, -5, 3);
     scene.add(bottomBounce);
 

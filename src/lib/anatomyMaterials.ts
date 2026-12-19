@@ -33,8 +33,8 @@ function mixColor(out: THREE.Color, target: THREE.Color, weight: number): void {
 
 /**
  * Generates smooth, UV-free, seamless anatomical skin vertex colors for the
- * NIH Visible Human Female & Male meshes (no patchwork seams, lifelike SSS tinting).
- * Operates in raw mesh-local metric coordinates before scene scaling.
+ * pre-fitted NIH Visible Human Female & Male meshes (no patchwork seams, lifelike SSS tinting).
+ * Operates in Z-Anatomy metric space (feet at y~0, height ~1.70–1.74m).
  */
 export function applyLivingSkinVertexColors(
   geometry: THREE.BufferGeometry,
@@ -47,28 +47,28 @@ export function applyLivingSkinVertexColors(
   const count = posAttr.count;
   const colors = new Float32Array(count * 3);
 
-  // Subtle warm-neutral clinical atlas skin palette (linear-ready sRGB converted via THREE.Color)
-  const baseTone = new THREE.Color(isFemale ? '#eac7b2' : '#e4bea4');
-  const warmSubsurface = new THREE.Color('#df9f88');
-  const rosyFlush = new THREE.Color('#d98d84');
-  const lipColor = new THREE.Color('#c27674');
-  const areolaColor = new THREE.Color(isFemale ? '#b9786f' : '#af7468');
-  const nippleTipColor = new THREE.Color('#9c5d56');
-  const browShade = new THREE.Color('#7a5948');
-  const creaseShade = new THREE.Color('#b68b76');
-  const coolVeinHint = new THREE.Color('#cfafa3');
+  // Rich warm lifelike clinical atlas skin palette (prevents ACES overexposure!)
+  const baseTone = new THREE.Color(isFemale ? '#c99072' : '#be8464');
+  const warmSubsurface = new THREE.Color('#ba725a');
+  const rosyFlush = new THREE.Color('#b4645c');
+  const lipColor = new THREE.Color('#9f504e');
+  const areolaColor = new THREE.Color(isFemale ? '#985b52' : '#8f564c');
+  const nippleTipColor = new THREE.Color('#78423b');
+  const browShade = new THREE.Color('#563a2d');
+  const creaseShade = new THREE.Color('#8f624d');
+  const coolVeinHint = new THREE.Color('#a88476');
 
-  // Exact measured landmarks in raw NIH HRA metric space
-  const noseX = isFemale ? -0.005 : 0.001;
-  const noseY = isFemale ? 0.727 : 0.768;
-  const noseZ = isFemale ? 0.064 : 0.137;
+  // Exact measured landmarks in fitted Z-Anatomy metric space
+  const noseX = 0.001;
+  const noseY = isFemale ? 1.55 : 1.598;
+  const noseZ = isFemale ? 0.139 : 0.153;
 
-  const kneeY = isFemale ? -0.263 : -0.331;
-  const kneeZ = isFemale ? 0.01 : 0.079;
-  const kneeX = isFemale ? 0.124 : 0.143;
+  const kneeY = isFemale ? 0.579 : 0.576;
+  const kneeZ = isFemale ? 0.096 : 0.123;
+  const kneeX = isFemale ? 0.095 : 0.093;
 
-  const leftNipple: [number, number, number] = isFemale ? [0.103, 0.392, 0.086] : [0.108, 0.435, 0.122];
-  const rightNipple: [number, number, number] = isFemale ? [-0.115, 0.392, 0.086] : [-0.106, 0.435, 0.122];
+  const leftNipple: [number, number, number] = isFemale ? [0.101, 1.211, 0.161] : [0.103, 1.279, 0.141];
+  const rightNipple: [number, number, number] = isFemale ? [-0.101, 1.21, 0.161] : [-0.101, 1.279, 0.141];
 
   const c = new THREE.Color();
 
@@ -85,63 +85,63 @@ export function applyLivingSkinVertexColors(
     const macroVar =
       Math.sin(x * 11.3 + y * 5.7) * Math.cos(z * 9.1 - y * 4.2) * 0.5 +
       Math.sin(y * 19.7 + z * 13.3) * 0.25;
-    mixColor(c, macroVar > 0 ? warmSubsurface : coolVeinHint, Math.abs(macroVar) * 0.08);
+    mixColor(c, macroVar > 0 ? warmSubsurface : coolVeinHint, Math.abs(macroVar) * 0.09);
 
     // 2. Soft underside ambient occlusion (under chin, breasts, arms, glutes)
-    const downwardFactor = smoothstep(0.05, -0.78, ny);
-    mixColor(c, creaseShade, downwardFactor * 0.16);
+    const downwardFactor = smoothstep(0.08, -0.78, ny);
+    mixColor(c, creaseShade, downwardFactor * 0.22);
 
     // 3. Facial landmarks (only computed near face/head)
     if (y > noseY - 0.14 && z > noseZ - 0.12) {
       // Natural rosy cheeks & nose tip
       const noseTip = gaussian3(x, y, z, noseX, noseY, noseZ, 0.022, 0.018, 0.022);
-      mixColor(c, rosyFlush, noseTip * 0.24);
+      mixColor(c, rosyFlush, noseTip * 0.28);
 
       const cheekL = gaussian3(x, y, z, noseX + 0.042, noseY + 0.008, noseZ - 0.025, 0.032, 0.024, 0.028);
       const cheekR = gaussian3(x, y, z, noseX - 0.042, noseY + 0.008, noseZ - 0.025, 0.032, 0.024, 0.028);
-      mixColor(c, rosyFlush, (cheekL + cheekR) * 0.22);
+      mixColor(c, rosyFlush, (cheekL + cheekR) * 0.24);
 
       // Natural soft lips (below nose tip)
       const lips = gaussian3(x, y, z, noseX, noseY - 0.036, noseZ - 0.014, 0.024, 0.011, 0.018);
-      mixColor(c, lipColor, lips * 0.58);
+      mixColor(c, lipColor, lips * 0.65);
 
       // Subtle brow & eyelid depth so eyes/brows read cleanly from medical distance
-      const browL = gaussian3(x, y, z, noseX + 0.032, noseY + 0.048, noseZ - 0.024, 0.024, 0.007, 0.018);
-      const browR = gaussian3(x, y, z, noseX - 0.032, noseY + 0.048, noseZ - 0.024, 0.024, 0.007, 0.018);
-      mixColor(c, browShade, (browL + browR) * (isFemale ? 0.36 : 0.42));
+      const browL = gaussian3(x, y, z, noseX + 0.032, noseY + 0.048, noseZ - 0.024, 0.025, 0.007, 0.018);
+      const browR = gaussian3(x, y, z, noseX - 0.032, noseY + 0.048, noseZ - 0.024, 0.025, 0.007, 0.018);
+      mixColor(c, browShade, (browL + browR) * (isFemale ? 0.44 : 0.50));
 
       const lidL = gaussian3(x, y, z, noseX + 0.029, noseY + 0.027, noseZ - 0.026, 0.018, 0.009, 0.018);
       const lidR = gaussian3(x, y, z, noseX - 0.029, noseY + 0.027, noseZ - 0.026, 0.018, 0.009, 0.018);
-      mixColor(c, creaseShade, (lidL + lidR) * 0.26);
+      mixColor(c, creaseShade, (lidL + lidR) * 0.34);
 
       // Ears warm flush
       const earL = gaussian3(x, y, z, noseX + 0.075, noseY + 0.012, noseZ - 0.085, 0.018, 0.028, 0.024);
       const earR = gaussian3(x, y, z, noseX - 0.075, noseY + 0.012, noseZ - 0.085, 0.018, 0.028, 0.024);
-      mixColor(c, rosyFlush, (earL + earR) * 0.22);
+      mixColor(c, rosyFlush, (earL + earR) * 0.24);
 
       // Under-chin shadow for crisp jawline
       const underChin = gaussian3(x, y, z, noseX, noseY - 0.095, noseZ - 0.055, 0.052, 0.026, 0.048);
-      mixColor(c, creaseShade, underChin * 0.24);
+      mixColor(c, creaseShade, underChin * 0.32);
     }
 
     // 4. Breast / Chest soft subsurface warmth & subtle areola/nipple shading
-    if (y > (isFemale ? 0.29 : 0.36) && y < (isFemale ? 0.52 : 0.52) && nz > 0.05) {
-      const areolaR = isFemale ? 0.020 : 0.013;
-      const nipR = isFemale ? 0.0075 : 0.0055;
+    if (y > (isFemale ? 1.11 : 1.19) && y < (isFemale ? 1.34 : 1.36) && nz > 0.05) {
+      const areolaR = isFemale ? 0.021 : 0.013;
+      const nipR = isFemale ? 0.008 : 0.0055;
 
-      const aL = gaussian3(x, y, z, leftNipple[0], leftNipple[1], leftNipple[2], areolaR, areolaR, 0.024);
-      const aR = gaussian3(x, y, z, rightNipple[0], rightNipple[1], rightNipple[2], areolaR, areolaR, 0.024);
-      mixColor(c, areolaColor, (aL + aR) * 0.52);
+      const aL = gaussian3(x, y, z, leftNipple[0], leftNipple[1], leftNipple[2], areolaR, areolaR, 0.028);
+      const aR = gaussian3(x, y, z, rightNipple[0], rightNipple[1], rightNipple[2], areolaR, areolaR, 0.028);
+      mixColor(c, areolaColor, (aL + aR) * 0.58);
 
-      const nL = gaussian3(x, y, z, leftNipple[0], leftNipple[1], leftNipple[2], nipR, nipR, 0.018);
-      const nR = gaussian3(x, y, z, rightNipple[0], rightNipple[1], rightNipple[2], nipR, nipR, 0.018);
-      mixColor(c, nippleTipColor, (nL + nR) * 0.45);
+      const nL = gaussian3(x, y, z, leftNipple[0], leftNipple[1], leftNipple[2], nipR, nipR, 0.022);
+      const nR = gaussian3(x, y, z, rightNipple[0], rightNipple[1], rightNipple[2], nipR, nipR, 0.022);
+      mixColor(c, nippleTipColor, (nL + nR) * 0.50);
 
       if (isFemale) {
         // Subtle inframammary crease shade for sculptural realism
-        const infraL = gaussian3(x, y, z, leftNipple[0] - 0.012, 0.348, 0.025, 0.056, 0.016, 0.045);
-        const infraR = gaussian3(x, y, z, rightNipple[0] + 0.012, 0.348, 0.025, 0.056, 0.016, 0.045);
-        mixColor(c, creaseShade, (infraL + infraR) * 0.24);
+        const infraL = gaussian3(x, y, z, leftNipple[0] - 0.012, 1.166, 0.101, 0.058, 0.016, 0.048);
+        const infraR = gaussian3(x, y, z, rightNipple[0] + 0.012, 1.166, 0.101, 0.058, 0.016, 0.048);
+        mixColor(c, creaseShade, (infraL + infraR) * 0.30);
       }
     }
 
@@ -149,17 +149,17 @@ export function applyLivingSkinVertexColors(
     if (y > kneeY - 0.08 && y < kneeY + 0.08 && nz > 0.1) {
       const kL = gaussian3(x, y, z, kneeX, kneeY, kneeZ, 0.044, 0.052, 0.045);
       const kR = gaussian3(x, y, z, -kneeX, kneeY, kneeZ, 0.044, 0.052, 0.045);
-      mixColor(c, rosyFlush, (kL + kR) * 0.20);
+      mixColor(c, rosyFlush, (kL + kR) * 0.22);
     }
 
     // 6. Hands & fingers subtle warm blush
-    if (Math.abs(x) > (isFemale ? 0.31 : 0.35) && y > -0.15 && y < 0.15) {
-      mixColor(c, rosyFlush, 0.14);
+    if (Math.abs(x) > 0.24 && y > 0.65 && y < 0.86) {
+      mixColor(c, rosyFlush, 0.15);
     }
 
     // 7. Ankles & toes subtle warm blush
-    if (y < (isFemale ? -0.68 : -0.78)) {
-      const tipWarm = smoothstep(-0.75, -0.82, y) * 0.12;
+    if (y < 0.14) {
+      const tipWarm = smoothstep(0.11, 0.02, y) * 0.14;
       mixColor(c, rosyFlush, tipWarm + 0.06);
     }
 
@@ -246,14 +246,14 @@ export function createLivingSkinMaterial(
   return new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#ffffff'),
     vertexColors: true,
-    roughness: 0.50,
+    roughness: 0.64,
     metalness: 0.0,
-    clearcoat: 0.10,
-    clearcoatRoughness: 0.58,
-    sheen: 0.42,
-    sheenRoughness: 0.62,
-    sheenColor: new THREE.Color('#ffc9b2'),
-    envMapIntensity: 0.52,
+    clearcoat: 0.04,
+    clearcoatRoughness: 0.68,
+    sheen: 0.14,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color('#d99a7e'),
+    envMapIntensity: 0.20,
     bumpMap: bumpMap || undefined,
     bumpScale: 0.0025,
     side: THREE.FrontSide,
