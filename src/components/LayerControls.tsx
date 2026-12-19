@@ -136,33 +136,59 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
     onChangeLayers(updated);
   };
 
+  // Sync Peeler slider label whenever layers change via presets or individual sliders
+  React.useEffect(() => {
+    const s = layers.integumentary.visible && layers.integumentary.opacity > 0.5;
+    const m = layers.muscular.visible && layers.muscular.opacity > 0.5;
+    const sk = layers.skeletal.visible && layers.skeletal.opacity > 0.5;
+    const i = layers.internal.visible && layers.internal.opacity > 0.5;
+    const c = layers.circulatory.visible && layers.circulatory.opacity > 0.5;
+    const n = layers.nervous.visible && layers.nervous.opacity > 0.5;
+
+    if (s && !m && !sk && !i) setPeelLevel(0);
+    else if (!s && m) setPeelLevel(1);
+    else if (!s && !m && sk && i) setPeelLevel(2);
+    else if (!s && !m && !sk && i) setPeelLevel(3);
+    else if (!s && !m && !i && c) setPeelLevel(4);
+    else if (!s && !m && !i && !c && n) setPeelLevel(5);
+  }, [layers]);
+
   const setPreset = (targetSystem: BodySystem | 'all' | 'organs-skeleton') => {
     const updated = { ...layers };
-    (Object.keys(updated) as BodySystem[]).forEach((sys) => {
-      if (targetSystem === 'all') {
-        setPeelLevel(2);
-        const isDefault = sys === 'skeletal' || sys === 'internal' || sys === 'circulatory';
-        updated[sys] = {
-          ...updated[sys],
-          visible: isDefault,
-          opacity: 1.0,
-        };
-      } else if (targetSystem === 'organs-skeleton') {
-        setPeelLevel(3);
-        updated[sys] = {
-          ...updated[sys],
-          visible: sys === 'skeletal' || sys === 'internal' || sys === 'circulatory',
-          opacity: sys === 'skeletal' ? 0.22 : 1.0,
-        };
-      } else {
-        const isTarget = sys === targetSystem || (targetSystem === 'muscular' && sys === 'skeletal');
+    if (targetSystem === 'all') {
+      setPeelLevel(2);
+      updated.integumentary = { ...updated.integumentary, visible: false, opacity: 1.0 };
+      updated.muscular = { ...updated.muscular, visible: false, opacity: 1.0 };
+      updated.skeletal = { ...updated.skeletal, visible: true, opacity: 1.0 };
+      updated.internal = { ...updated.internal, visible: true, opacity: 1.0 };
+      updated.circulatory = { ...updated.circulatory, visible: true, opacity: 1.0 };
+      updated.nervous = { ...updated.nervous, visible: true, opacity: 1.0 };
+    } else if (targetSystem === 'organs-skeleton') {
+      setPeelLevel(3);
+      updated.integumentary = { ...updated.integumentary, visible: false, opacity: 0 };
+      updated.muscular = { ...updated.muscular, visible: false, opacity: 0 };
+      updated.skeletal = { ...updated.skeletal, visible: true, opacity: 0.22 };
+      updated.internal = { ...updated.internal, visible: true, opacity: 1.0 };
+      updated.circulatory = { ...updated.circulatory, visible: true, opacity: 1.0 };
+      updated.nervous = { ...updated.nervous, visible: false, opacity: 0 };
+    } else {
+      if (targetSystem === 'integumentary') setPeelLevel(0);
+      else if (targetSystem === 'muscular') setPeelLevel(1);
+      else if (targetSystem === 'skeletal') setPeelLevel(2);
+      else if (targetSystem === 'internal') setPeelLevel(3);
+      else if (targetSystem === 'circulatory') setPeelLevel(4);
+      else if (targetSystem === 'nervous') setPeelLevel(5);
+
+      (Object.keys(updated) as BodySystem[]).forEach((sys) => {
+        const isTarget =
+          sys === targetSystem || (targetSystem === 'muscular' && sys === 'skeletal');
         updated[sys] = {
           ...updated[sys],
           visible: isTarget,
           opacity: 1.0,
         };
-      }
-    });
+      });
+    }
     onChangeLayers(updated);
   };
 
@@ -201,75 +227,75 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
           <div className="p-3.5 space-y-3.5 max-h-[calc(100vh-170px)] overflow-y-auto">
             {/* Zygote Body Gender Selector (Male / Female) */}
             <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
-                  เลือกเพศสรีระ (Sex / Gender)
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider whitespace-nowrap">
+                  เลือกเพศสรีระ
                 </span>
                 <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold border whitespace-nowrap ${
                     gender === 'female'
                       ? 'bg-pink-500/20 text-pink-300 border-pink-500/40'
                       : 'bg-sky-500/20 text-sky-300 border-sky-500/40'
                   }`}
                 >
-                  {gender === 'female' ? '♀ เพศหญิง (Female)' : '♂ เพศชาย (Male)'}
+                  {gender === 'female' ? '♀ เพศหญิง' : '♂ เพศชาย'}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
                 <button
                   onClick={() => onChangeGender('male')}
-                  className={`py-1.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                     gender === 'male'
                       ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/25'
                       : 'text-slate-400 hover:text-white hover:bg-slate-900'
                   }`}
                 >
                   <span className="text-sm leading-none">♂</span>
-                  <span>เพศชาย (Male)</span>
+                  <span>เพศชาย</span>
                 </button>
                 <button
                   onClick={() => onChangeGender('female')}
-                  className={`py-1.5 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                     gender === 'female'
                       ? 'bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow-md shadow-pink-500/25'
                       : 'text-slate-400 hover:text-white hover:bg-slate-900'
                   }`}
                 >
                   <span className="text-sm leading-none">♀</span>
-                  <span>เพศหญิง (Female)</span>
+                  <span>เพศหญิง</span>
                 </button>
               </div>
 
               {/* Quick Sex-Specific Organ Focus Buttons */}
               {onSelectOrganId && (
-                <div className="flex flex-wrap gap-1 pt-0.5">
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                   {gender === 'female' ? (
                     <>
                       <button
                         onClick={() => onSelectOrganId('uterus')}
-                        className="flex-1 py-1 px-2 rounded-lg bg-pink-950/50 hover:bg-pink-900/60 border border-pink-500/30 text-[10px] font-semibold text-pink-200 transition cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg bg-pink-950/60 hover:bg-pink-900/70 border border-pink-500/30 text-[10px] font-semibold text-pink-200 transition cursor-pointer whitespace-nowrap"
                       >
-                        🔍 ดูมดลูกและรังไข่
+                        🔍 มดลูก/รังไข่
                       </button>
                       <button
                         onClick={() => onSelectOrganId('mammary')}
-                        className="flex-1 py-1 px-2 rounded-lg bg-pink-950/50 hover:bg-pink-900/60 border border-pink-500/30 text-[10px] font-semibold text-pink-200 transition cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg bg-pink-950/60 hover:bg-pink-900/70 border border-pink-500/30 text-[10px] font-semibold text-pink-200 transition cursor-pointer whitespace-nowrap"
                       >
-                        🔍 ดูต่อมน้ำนม
+                        🔍 ต่อมน้ำนม
                       </button>
                     </>
                   ) : (
                     <>
                       <button
                         onClick={() => onSelectOrganId('prostate')}
-                        className="flex-1 py-1 px-2 rounded-lg bg-sky-950/50 hover:bg-sky-900/60 border border-sky-500/30 text-[10px] font-semibold text-sky-200 transition cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg bg-sky-950/60 hover:bg-sky-900/70 border border-sky-500/30 text-[10px] font-semibold text-sky-200 transition cursor-pointer whitespace-nowrap"
                       >
-                        🔍 ดูต่อมลูกหมากและอัณฑะ
+                        🔍 ต่อมลูกหมาก
                       </button>
                       <button
                         onClick={() => onSelectOrganId('pelvis')}
-                        className=" py-1 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-slate-300 transition cursor-pointer"
+                        className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-slate-300 transition cursor-pointer whitespace-nowrap"
                       >
                         🦴 เชิงกรานชาย
                       </button>

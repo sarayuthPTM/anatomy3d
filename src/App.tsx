@@ -68,17 +68,26 @@ export const App: React.FC = () => {
 
   const handleChangeGender = (newGender: Gender) => {
     setGender(newGender);
-    // If currently inspecting a sex-specific organ of the opposite gender, switch to the counterpart
-    if (selectedPart?.gender && selectedPart.gender !== newGender) {
-      const targetId = newGender === 'female' ? 'uterus' : 'prostate';
-      const counterpart = anatomicalParts.find((p) => p.id === targetId) || null;
-      setSelectedPart(counterpart);
-    }
+    setSelectedPart((prev) => {
+      if (prev?.gender && prev.gender !== newGender) {
+        const targetId = newGender === 'female' ? 'uterus' : 'prostate';
+        return anatomicalParts.find((p) => p.id === targetId) || null;
+      }
+      return prev;
+    });
   };
 
   const handleSelectOrganById = (organId: string) => {
     const found = anatomicalParts.find((p) => p.id === organId);
     if (found) {
+      if (organId === 'mammary') {
+        // Softly ghost female skin so internal mammary gland lobes & lactiferous ducts show inside the breast
+        setSystemLayers((prev) => ({
+          ...prev,
+          integumentary: { ...prev.integumentary, visible: true, opacity: 0.24 },
+          internal: { ...prev.internal, visible: true, opacity: 1.0 },
+        }));
+      }
       handleSelectPart(found);
     }
   };
@@ -91,7 +100,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [selectedPart]);
+  }, []);
 
   const handleResetAll = () => {
     setSystemLayers(initialSystemLayers);

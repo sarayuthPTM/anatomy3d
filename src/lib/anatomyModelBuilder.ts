@@ -4,6 +4,10 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { BodySystem, Gender, SystemLayerMap } from '../types/anatomy';
 import { initialSystemLayers } from '../data/anatomyData';
+import {
+  applyLivingSkinVertexColors,
+  createLivingSkinMaterial,
+} from './anatomyMaterials';
 
 export interface ManifestOrganInfo {
   organ_id: string;
@@ -18,12 +22,20 @@ export interface ManifestOrganInfo {
 export interface AnatomyModelSystem {
   systemGroups: Record<BodySystem, THREE.Group>;
   clickableObjects: THREE.Object3D[];
+  getVisibleClickableObjects: (layers: SystemLayerMap, gender: Gender) => THREE.Object3D[];
   partObjectsMap: Map<string, THREE.Object3D>;
   updateMaterials: (layers: SystemLayerMap, isXray: boolean, selectedPartId: string | null) => void;
   updateExplode: (progress: number) => void;
   setGender: (gender: Gender) => void;
+  retryFailed: () => void;
   tick: (time: number) => void;
   dispose: () => void;
+}
+
+export interface AnatomyLoadCallbacks {
+  onProgress?: (loaded: number, total: number, currentLabel?: string) => void;
+  onLoaded?: (failedCount: number) => void;
+  onError?: (failedFiles: string[]) => void;
 }
 
 const TENDON_KEYWORDS =
@@ -49,7 +61,7 @@ function varyColor(baseHex: string, seedKey: string, spreadL = 0.045, spreadS = 
   const hsl = { h: 0, s: 0, l: 0 };
   color.getHSL(hsl);
   const h = fnv1aHash(seedKey);
-  const u1 = ((h & 0xffff) / 0xffff) * 2 - 1; // [-1, 1]
+  const u1 = ((h & 0xffff) / 0xffff) * 2 - 1;
   const u2 = (((h >>> 16) & 0xffff) / 0xffff) * 2 - 1;
   hsl.l = Math.max(0.08, Math.min(0.94, hsl.l + u1 * spreadL));
   hsl.s = Math.max(0.04, Math.min(0.95, hsl.s + u2 * spreadS));
@@ -61,218 +73,241 @@ function createMedicalMaterial(
   organ: ManifestOrganInfo,
   partId: string,
   targetSystem: BodySystem
-): THREE.MeshStandardMaterial {
+): THREE.MeshPhysicalMaterial {
   const label = `${organ.name_en} ${organ.node} ${organ.path.join(' ')}`.toLowerCase();
   const seed = organ.organ_id || organ.node;
 
   let color = new THREE.Color('#d8cfc0');
   let roughness = 0.48;
-  let metalness = 0.04;
+  let metalness = 0.02;
+  let clearcoat = 0.0;
+  let clearcoatRoughness = 0.5;
+  let sheen = 0.0;
+  let sheenColor = new THREE.Color('#000000');
+  let envMapIntensity = 0.6;
   let polygonOffset = false;
   let polygonOffsetFactor = 0;
   let polygonOffsetUnits = 0;
 
-  if (targetSystem === 'integumentary') {
-    polygonOffset = true;
-    polygonOffsetFactor = -2;
-    polygonOffsetUnits = -2;
-
-    if (/\b(areola|nipple|areolar)\b/i.test(label)) {
-      color = new THREE.Color('#b9766c');
-      roughness = 0.5;
-    } else if (/\b(hairs of head|eyebrow|eyelashes)\b/i.test(label)) {
-      color = new THREE.Color('#2c1e18');
-      roughness = 0.72;
-    } else if (/\b(nail plate|perionyx)\b/i.test(label)) {
-      color = new THREE.Color('#eed9cf');
-      roughness = 0.32;
-    } else {
-      // Smooth continuous human skin tone without patchwork noise
-      color = new THREE.Color('#e2b49a');
-      roughness = 0.56;
-      metalness = 0.02;
-    }
-  } else if (targetSystem === 'skeletal') {
+  if (targetSystem === 'skeletal') {
     if (/\b(tooth|incisor|canine|premolar|molar|dentis|enamel)\b/i.test(label)) {
-      color = varyColor('#f4efe4', seed, 0.015, 0.01);
-      roughness = 0.24;
+      color = varyColor('#f5f0e6', seed, 0.015, 0.01);
+      roughness = 0.2;
+      clearcoat = 0.45;
+      clearcoatRoughness = 0.18;
     } else if (/\b(cartilage|cartilago|chondr)\b/i.test(label)) {
-      color = varyColor('#bfd2dc', seed, 0.025, 0.02);
-      roughness = 0.38;
+      color = varyColor('#c3d6df', seed, 0.025, 0.02);
+      roughness = 0.34;
+      clearcoat = 0.18;
+      clearcoatRoughness = 0.42;
     } else if (/\b(disc|discus|meniscus|symphysis)\b/i.test(label)) {
       color = varyColor('#cfc4ae', seed, 0.025, 0.02);
-      roughness = 0.58;
+      roughness = 0.56;
     } else if (/\b(spongy bone|trabecular)\b/i.test(label)) {
       color = varyColor('#cbb799', seed, 0.03, 0.02);
-      roughness = 0.65;
+      roughness = 0.68;
     } else {
-      color = varyColor('#e6ddc8', seed, 0.03, 0.02);
-      roughness = 0.5;
-      metalness = 0.05;
+      color = varyColor('#e7dec9', seed, 0.03, 0.02);
+      roughness = 0.46;
+      clearcoat = 0.06;
+      clearcoatRoughness = 0.65;
+      envMapIntensity = 0.55;
     }
   } else if (targetSystem === 'muscular') {
     if (TENDON_KEYWORDS.test(label)) {
-      color = varyColor('#dfd4be', seed, 0.025, 0.02);
-      roughness = 0.42;
+      color = varyColor('#e3d9c6', seed, 0.025, 0.02);
+      roughness = 0.38;
+      sheen = 0.25;
+      sheenColor = new THREE.Color('#fff5e6');
       polygonOffset = true;
       polygonOffsetFactor = -1;
       polygonOffsetUnits = -1;
     } else {
-      color = varyColor('#9e3b42', seed, 0.048, 0.035);
-      roughness = 0.54;
-      metalness = 0.06;
+      color = varyColor('#a03840', seed, 0.048, 0.035);
+      roughness = 0.48;
+      clearcoat = 0.14;
+      clearcoatRoughness = 0.55;
+      sheen = 0.3;
+      sheenColor = new THREE.Color('#d87c7e');
     }
   } else if (targetSystem === 'circulatory' && partId !== 'heart') {
     if (/\b(vein|veins|vena|venae|venous|sinus|jugular|cava|azygos|hemiazygos|saphenous|cephalic|basilic|portal)\b/i.test(label)) {
-      color = varyColor('#3867b4', seed, 0.035, 0.025);
-      roughness = 0.34;
-      metalness = 0.1;
+      color = varyColor('#3262b5', seed, 0.035, 0.025);
     } else {
-      color = varyColor('#cc292b', seed, 0.035, 0.025);
-      roughness = 0.32;
-      metalness = 0.1;
+      color = varyColor('#cf2629', seed, 0.035, 0.025);
     }
+    roughness = 0.28;
+    clearcoat = 0.35;
+    clearcoatRoughness = 0.3;
   } else if (targetSystem === 'nervous' || partId === 'brain') {
     if (/\b(sclera)\b/i.test(label)) {
       color = new THREE.Color('#f4f1ea');
-      roughness = 0.2;
+      roughness = 0.12;
+      clearcoat = 0.8;
+      clearcoatRoughness = 0.08;
     } else if (/\b(iris)\b/i.test(label)) {
-      color = new THREE.Color('#4a708b');
-      roughness = 0.25;
+      color = new THREE.Color('#3f6885');
+      roughness = 0.16;
+      clearcoat = 0.85;
+      clearcoatRoughness = 0.06;
     } else if (/\b(cornea|lens)\b/i.test(label)) {
       color = new THREE.Color('#d8ecf8');
-      roughness = 0.12;
+      roughness = 0.08;
+      clearcoat = 1.0;
+      clearcoatRoughness = 0.05;
     } else if (partId === 'brain') {
       if (/\b(white matter|corpus callosum|fornix|internal capsule|peduncle|tract|fasciculus|commissure|pons|medulla)\b/i.test(label)) {
-        color = varyColor('#e8ddd0', seed, 0.025, 0.02);
+        color = varyColor('#ebe0d3', seed, 0.025, 0.02);
       } else if (/\b(ventricle|choroid)\b/i.test(label)) {
         color = varyColor('#8fb8d8', seed, 0.03, 0.02);
       } else if (/\b(cerebellum|cerebellar)\b/i.test(label)) {
-        color = varyColor('#c7928e', seed, 0.03, 0.02);
+        color = varyColor('#c7908c', seed, 0.03, 0.02);
       } else {
-        color = varyColor('#dba5a2', seed, 0.035, 0.025);
+        color = varyColor('#dca4a1', seed, 0.035, 0.025);
       }
-      roughness = 0.45;
+      roughness = 0.38;
+      clearcoat = 0.28;
+      clearcoatRoughness = 0.35;
     } else {
-      color = varyColor('#e5c858', seed, 0.035, 0.02);
-      roughness = 0.36;
+      color = varyColor('#e7ca56', seed, 0.035, 0.02);
+      roughness = 0.32;
+      clearcoat = 0.18;
+      clearcoatRoughness = 0.4;
     }
   } else {
-    // Internal & Reproductive Organs
+    // Internal & Reproductive Organs — rich moist visceral tissue sheen
+    clearcoat = 0.34;
+    clearcoatRoughness = 0.32;
     if (partId === 'heart') {
       if (/\b(valve|leaflet)\b/i.test(label)) {
-        color = varyColor('#e3d9c6', seed, 0.02, 0.01);
-        roughness = 0.4;
+        color = varyColor('#e5dac7', seed, 0.02, 0.01);
+        roughness = 0.36;
+        clearcoat = 0.18;
       } else {
-        color = varyColor('#a82830', seed, 0.03, 0.02);
-        roughness = 0.34;
-        metalness = 0.1;
+        color = varyColor('#ad242c', seed, 0.03, 0.02);
+        roughness = 0.28;
+        clearcoat = 0.48;
+        clearcoatRoughness = 0.26;
       }
     } else if (partId === 'lungs') {
-      color = varyColor('#d6929a', seed, 0.04, 0.025);
-      roughness = 0.55;
+      color = varyColor('#d88f98', seed, 0.04, 0.025);
+      roughness = 0.46;
+      clearcoat = 0.2;
+      sheen = 0.22;
+      sheenColor = new THREE.Color('#f4c2c7');
     } else if (partId === 'trachea') {
       if (/\b(thyroid gland|suprarenal|parathyroid)\b/i.test(label)) {
-        color = varyColor('#c46d5e', seed, 0.03, 0.02);
-        roughness = 0.42;
-      } else {
-        color = varyColor('#bdd4e4', seed, 0.03, 0.02);
+        color = varyColor('#c6695a', seed, 0.03, 0.02);
         roughness = 0.38;
+      } else {
+        color = varyColor('#bfd6e6', seed, 0.03, 0.02);
+        roughness = 0.34;
       }
     } else if (partId === 'liver') {
       if (/\b(gallbladder|bile|cystic|hepatic duct|hepatopancreatic)\b/i.test(label)) {
-        color = varyColor('#4a7c3f', seed, 0.03, 0.02);
-        roughness = 0.32;
+        color = varyColor('#497d3e', seed, 0.03, 0.02);
+        roughness = 0.26;
+        clearcoat = 0.45;
       } else {
-        color = varyColor('#7c3a2d', seed, 0.025, 0.02);
-        roughness = 0.34;
-        metalness = 0.08;
+        color = varyColor('#7d3427', seed, 0.025, 0.02);
+        roughness = 0.28;
+        clearcoat = 0.46;
+        clearcoatRoughness = 0.24;
       }
     } else if (partId === 'stomach') {
-      color = varyColor('#cc826e', seed, 0.03, 0.02);
-      roughness = 0.4;
+      color = varyColor('#ce7f6b', seed, 0.03, 0.02);
+      roughness = 0.34;
     } else if (partId === 'pancreas') {
-      color = varyColor('#dfc180', seed, 0.03, 0.02);
-      roughness = 0.46;
+      color = varyColor('#e2c37e', seed, 0.03, 0.02);
+      roughness = 0.42;
+      clearcoat = 0.16;
     } else if (partId === 'spleen') {
       if (/\b(spleen)\b/i.test(label)) {
-        color = varyColor('#6e304e', seed, 0.025, 0.02);
-        roughness = 0.36;
+        color = varyColor('#6f2c4c', seed, 0.025, 0.02);
+        roughness = 0.3;
+        clearcoat = 0.42;
       } else if (/\b(thymus)\b/i.test(label)) {
-        color = varyColor('#d8b48e', seed, 0.03, 0.02);
-        roughness = 0.46;
+        color = varyColor('#dbb68f', seed, 0.03, 0.02);
+        roughness = 0.44;
       } else {
         color = varyColor('#7aa674', seed, 0.04, 0.02);
-        roughness = 0.45;
+        roughness = 0.42;
       }
     } else if (partId === 'intestines') {
       if (/\b(colon|caecum|appendix|rectum|anal|taenia)\b/i.test(label)) {
-        color = varyColor('#b8785e', seed, 0.035, 0.02);
-        roughness = 0.46;
+        color = varyColor('#b9755a', seed, 0.035, 0.02);
+        roughness = 0.38;
       } else {
-        color = varyColor('#d68f78', seed, 0.035, 0.02);
-        roughness = 0.42;
+        color = varyColor('#d98f76', seed, 0.035, 0.02);
+        roughness = 0.34;
       }
     } else if (partId === 'kidneys') {
       if (/\b(ureter|pelvis)\b/i.test(label)) {
-        color = varyColor('#d8b692', seed, 0.03, 0.02);
-        roughness = 0.42;
+        color = varyColor('#dab892', seed, 0.03, 0.02);
+        roughness = 0.38;
       } else if (/\b(suprarenal|adrenal)\b/i.test(label)) {
-        color = varyColor('#d8a45c', seed, 0.03, 0.02);
-        roughness = 0.44;
+        color = varyColor('#dba55a', seed, 0.03, 0.02);
+        roughness = 0.4;
       } else {
-        color = varyColor('#8c4134', seed, 0.03, 0.02);
-        roughness = 0.36;
+        color = varyColor('#8f3c2f', seed, 0.03, 0.02);
+        roughness = 0.3;
+        clearcoat = 0.44;
       }
     } else if (partId === 'bladder') {
-      color = varyColor('#d4886c', seed, 0.03, 0.02);
-      roughness = 0.4;
+      color = varyColor('#d6866a', seed, 0.03, 0.02);
+      roughness = 0.34;
     } else if (partId === 'uterus') {
       if (/\b(ovary)\b/i.test(label)) {
-        color = varyColor('#efd6ba', seed, 0.025, 0.02);
-        roughness = 0.42;
-      } else if (/\b(ligament|mesosalpinx|mesovarium|pouch)\b/i.test(label)) {
-        color = varyColor('#dfc6ca', seed, 0.025, 0.02);
-        roughness = 0.48;
-      } else if (/\b(tube|fallopian|fibria|fimbria|infundibulum|ampulla)\b/i.test(label)) {
-        color = varyColor('#dc7888', seed, 0.025, 0.02);
-        roughness = 0.4;
-      } else if (/\b(vagina)\b/i.test(label)) {
-        color = varyColor('#bf6678', seed, 0.025, 0.02);
-        roughness = 0.44;
-      } else {
-        color = varyColor('#ca5b72', seed, 0.025, 0.02);
+        color = varyColor('#f2d8bc', seed, 0.025, 0.02);
         roughness = 0.38;
+      } else if (/\b(ligament|mesosalpinx|mesovarium|pouch)\b/i.test(label)) {
+        color = varyColor('#e2c8cc', seed, 0.025, 0.02);
+        roughness = 0.46;
+        clearcoat = 0.1;
+      } else if (/\b(tube|fallopian|fibria|fimbria|infundibulum|ampulla)\b/i.test(label)) {
+        color = varyColor('#de7586', seed, 0.025, 0.02);
+        roughness = 0.34;
+      } else if (/\b(vagina)\b/i.test(label)) {
+        color = varyColor('#c06275', seed, 0.025, 0.02);
+        roughness = 0.4;
+      } else {
+        color = varyColor('#cd5770', seed, 0.025, 0.02);
+        roughness = 0.32;
       }
     } else if (partId === 'mammary') {
       if (/\b(duct|sinus)\b/i.test(label)) {
-        color = varyColor('#f2e2ca', seed, 0.02, 0.015);
-        roughness = 0.35;
+        color = varyColor('#f5e5cc', seed, 0.02, 0.015);
+        roughness = 0.3;
       } else if (/\b(ligament)\b/i.test(label)) {
-        color = varyColor('#e4d8c8', seed, 0.02, 0.015);
-        roughness = 0.45;
-      } else {
-        color = varyColor('#d97a88', seed, 0.03, 0.02);
+        color = varyColor('#e6daca', seed, 0.02, 0.015);
         roughness = 0.42;
+      } else {
+        color = varyColor('#dc7886', seed, 0.03, 0.02);
+        roughness = 0.36;
       }
     } else if (partId === 'prostate') {
       if (/\b(testis|epididymis)\b/i.test(label)) {
-        color = varyColor('#d89c95', seed, 0.025, 0.02);
-        roughness = 0.4;
+        color = varyColor('#da9b93', seed, 0.025, 0.02);
+        roughness = 0.36;
       } else if (/\b(ductus deferens|seminal)\b/i.test(label)) {
-        color = varyColor('#d6a48e', seed, 0.025, 0.02);
-        roughness = 0.42;
+        color = varyColor('#d8a38c', seed, 0.025, 0.02);
+        roughness = 0.38;
       } else {
-        color = varyColor('#b85c62', seed, 0.03, 0.02);
-        roughness = 0.4;
+        color = varyColor('#ba585e', seed, 0.03, 0.02);
+        roughness = 0.34;
       }
     }
   }
 
-  return new THREE.MeshStandardMaterial({
+  return new THREE.MeshPhysicalMaterial({
     color,
     roughness,
     metalness,
+    clearcoat,
+    clearcoatRoughness,
+    sheen,
+    sheenColor,
+    envMapIntensity,
     side: THREE.DoubleSide,
     polygonOffset,
     polygonOffsetFactor,
@@ -295,11 +330,11 @@ function classifyOrganToPart(
   const node = organ.node.toLowerCase();
   const pathStr = organ.path.join(' ').toLowerCase();
   const label = `${name} ${node} ${pathStr}`;
-  const isLeft = /\b(left|\.l$|_l$)\b/i.test( `${organ.name_en} ${organ.node}` );
-  const isRight = /\b(right|\.r$|_r$)\b/i.test( `${organ.name_en} ${organ.node}` );
+  const isLeft = /\b(left|\.l$|_l$)\b/i.test(`${organ.name_en} ${organ.node}`);
+  const isRight = /\b(right|\.r$|_r$)\b/i.test(`${organ.name_en} ${organ.node}`);
   const sideX = isLeft ? 0.32 : isRight ? -0.32 : 0;
 
-  // 1. FEMALE DATASET (NIH HRA)
+  // 1. FEMALE DATASET (NIH HRA Visible Human Female)
   if (isFemaleDataset) {
     if (mf === 'reproductive_female.glb') {
       return {
@@ -310,14 +345,10 @@ function classifyOrganToPart(
       };
     }
     if (mf === 'integumentary_female.glb') {
-      // Separate outer breast skin/nipple/areola (integumentary) from inner mammary gland lobes/ducts/Cooper's ligaments (internal)
+      // Skip outer fat/nipple/areola skin shells because skin_female.glb provides the seamless real female breast surface!
+      // Keep the internal mammary gland lobes, lactiferous ducts, sinuses & Cooper's suspensory ligaments!
       if (/\b(fat_l|fat_r|body of breast|areola|nipple|tubercles)\b/i.test(label)) {
-        return {
-          partId: 'mammary',
-          targetSystem: 'integumentary',
-          explodeDir: new THREE.Vector3(sideX * 0.45, 0.08, 0.65),
-          partGender: 'female',
-        };
+        return { partId: 'mammary', targetSystem: 'integumentary', explodeDir: new THREE.Vector3(), skip: true };
       }
       return {
         partId: 'mammary',
@@ -327,7 +358,6 @@ function classifyOrganToPart(
       };
     }
     if (mf === 'skeletal_female.glb') {
-      // Only use the female pelvic girdle bones (Ilium, Ischium, Pubis, Sacrum, Coccyx) to swap with male pelvis
       if (/\b(ilium|ischium|pubis|sacrum|coccyx)\b/i.test(label)) {
         return {
           partId: 'pelvis',
@@ -339,7 +369,6 @@ function classifyOrganToPart(
       return { partId: 'spine', targetSystem: 'skeletal', explodeDir: new THREE.Vector3(), skip: true };
     }
     if (mf === 'cardiovascular_female.glb') {
-      // Include female pelvic/uterine/ovarian/internal iliac vessels
       if (/\b(uterine|ovarian|vaginal|internal iliac|internal_iliac|pudendal|vesical|obturator)\b/i.test(label)) {
         const isVein = /\b(vein|vena)\b/i.test(label);
         return {
@@ -354,27 +383,7 @@ function classifyOrganToPart(
     return { partId: 'internal', targetSystem: 'internal', explodeDir: new THREE.Vector3(), skip: true };
   }
 
-  // 2. MALE / FULL-BODY Z-ANATOMY DATASET
-  if (mf === 'regional_male.glb') {
-    if (/\b(pubic hairs)\b/i.test(label)) {
-      return { partId: 'integumentary', targetSystem: 'integumentary', explodeDir: new THREE.Vector3(), skip: true };
-    }
-    // Urogenital region in regional_male.glb forms the male external genital pouch -> only show in male mode!
-    if (/\b(urogenital region)\b/i.test(label)) {
-      return {
-        partId: 'integumentary',
-        targetSystem: 'integumentary',
-        explodeDir: new THREE.Vector3(0, -0.1, 0.55),
-        partGender: 'male',
-      };
-    }
-    return {
-      partId: 'integumentary',
-      targetSystem: 'integumentary',
-      explodeDir: new THREE.Vector3(sideX * 0.4, 0, 0.55),
-    };
-  }
-
+  // 2. Z-ANATOMY FULL BODY DATASET
   if (mf === 'skeletal_male.glb') {
     if (/\b(hip bone|sacrum|coccyx)\b/i.test(label)) {
       return {
@@ -420,7 +429,6 @@ function classifyOrganToPart(
   }
 
   if (mf === 'muscular_male.glb') {
-    // Filter out bone origin/insertion decals, synovial bursae, tendon sheaths, and outer fascia stockings
     if (
       organ.path.includes('Muscular insertions') ||
       organ.path.includes('Bursae') ||
@@ -476,7 +484,6 @@ function classifyOrganToPart(
   }
 
   if (mf === 'digestive_male.glb') {
-    // Skip liver Couinaud sub-segments and stomach inner mucosa to prevent co-planar z-fighting with whole Liver & Stomach
     if (/\b(segment of liver|mucosa of stomach)\b/i.test(label)) {
       return { partId: 'liver', targetSystem: 'internal', explodeDir: new THREE.Vector3(), skip: true };
     }
@@ -587,7 +594,6 @@ function classifyOrganToPart(
         explodeDir: new THREE.Vector3(0.35, 0.05, 0.25),
       };
     }
-    // Skip ratusan tiny lymph nodes so they don't clutter visceral/vascular clarity
     return { partId: 'spleen', targetSystem: 'internal', explodeDir: new THREE.Vector3(), skip: true };
   }
 
@@ -641,10 +647,43 @@ function classifyOrganToPart(
   return { partId: 'internal', targetSystem: 'internal', explodeDir: new THREE.Vector3(), skip: true };
 }
 
+interface ModelFileSpec {
+  file: string;
+  label: string;
+  isFemale: boolean;
+  isSkinShell?: boolean;
+  scaleFactor?: number;
+  metricOffset: [number, number, number];
+}
+
+// Unified Z-Anatomy Metric Space -> Three.js Scene Space (Height = 1.72m * 2.90 = 4.988 units)
+const SCENE_SCALE = 2.9;
+const CENTER_Y_METERS = 0.86;
+
+// Priority order: Seamless Male/Female Skins & Core Skeleton/Organs load FIRST!
+const MODEL_FILES: ModelFileSpec[] = [
+  { file: 'skin_male.glb', label: 'ผิวหนังเพศชาย (NIH HRA)', isFemale: false, isSkinShell: true, scaleFactor: 0.945, metricOffset: [0, 0.866, 0.004] },
+  { file: 'skin_female.glb', label: 'ผิวหนังเพศหญิง (NIH HRA)', isFemale: true, isSkinShell: true, scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
+  { file: 'skeletal_male.glb', label: 'โครงกระดูกแกนและรยางค์', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'skeletal_female.glb', label: 'กระดูกเชิงกรานเพศหญิง', isFemale: true, scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
+  { file: 'reproductive_female.glb', label: 'ระบบสืบพันธุ์เพศหญิง', isFemale: true, scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
+  { file: 'reproductive_male.glb', label: 'ระบบสืบพันธุ์เพศชาย', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'integumentary_female.glb', label: 'ต่อมน้ำนมและท่อน้ำนม', isFemale: true, scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
+  { file: 'digestive_male.glb', label: 'ระบบทางเดินอาหาร', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'respiratory_male.glb', label: 'ปอดและทางเดินหายใจ', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'renal_male.glb', label: 'ไตและกระเพาะปัสสาวะ', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'endocrine_male.glb', label: 'ต่อมไร้ท่อ', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'lymphatic_male.glb', label: 'ม้ามและระบบน้ำเหลือง', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'visceral_male.glb', label: 'อวัยวะภายในส่วนคอหอย', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'cardiovascular_male.glb', label: 'หัวใจและหลอดเลือด', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'cardiovascular_female.glb', label: 'หลอดเลือดอุ้งเชิงกรานหญิง', isFemale: true, scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
+  { file: 'nervous_male.glb', label: 'สมองและระบบประสาท', isFemale: false, metricOffset: [0, 0, 0] },
+  { file: 'muscular_male.glb', label: 'กล้ามเนื้อลายและเส้นเอ็น', isFemale: false, metricOffset: [0, 0, 0] },
+];
+
 export function buildAnatomyScene(
   scene: THREE.Scene,
-  onProgressCallback?: (loaded: number, total: number) => void,
-  onLoadedCallback?: () => void
+  callbacks?: AnatomyLoadCallbacks
 ): AnatomyModelSystem {
   const systemGroups: Record<BodySystem, THREE.Group> = {
     integumentary: new THREE.Group(),
@@ -655,12 +694,9 @@ export function buildAnatomyScene(
     nervous: new THREE.Group(),
   };
 
-  systemGroups.integumentary.name = 'integumentary';
-  systemGroups.muscular.name = 'muscular';
-  systemGroups.skeletal.name = 'skeletal';
-  systemGroups.internal.name = 'internal';
-  systemGroups.circulatory.name = 'circulatory';
-  systemGroups.nervous.name = 'nervous';
+  (Object.keys(systemGroups) as BodySystem[]).forEach((k) => {
+    systemGroups[k].name = k;
+  });
 
   const anatomyRoot = new THREE.Group();
   anatomyRoot.name = 'anatomyRoot';
@@ -669,20 +705,19 @@ export function buildAnatomyScene(
   anatomyRoot.updateMatrixWorld(true);
 
   const clickableObjects: THREE.Object3D[] = [];
+  const clickableBySystem: Record<BodySystem, THREE.Object3D[]> = {
+    integumentary: [],
+    muscular: [],
+    skeletal: [],
+    internal: [],
+    circulatory: [],
+    nervous: [],
+  };
   const partObjectsMap = new Map<string, THREE.Object3D>();
   const explodeDataMap = new Map<THREE.Object3D, { basePos: THREE.Vector3; offset: THREE.Vector3 }>();
   const heartMeshes: { mesh: THREE.Mesh; baseScale: THREE.Vector3 }[] = [];
-
-  // Skin meshes in regional_male.glb for subtle female waist/hip/shoulder contouring
-  const regionalSkinMeshes: {
-    mesh: THREE.Mesh;
-    basePos: THREE.Vector3;
-    baseScale: THREE.Vector3;
-    isMammaryPatch: boolean;
-    isWaistPatch: boolean;
-    isHipPatch: boolean;
-    isShoulderPatch: boolean;
-  }[] = [];
+  const loadedFilesSet = new Set<string>();
+  const failedFilesSet = new Set<string>();
 
   let currentLayers: SystemLayerMap = initialSystemLayers;
   let currentIsXray = false;
@@ -690,6 +725,8 @@ export function buildAnatomyScene(
   let currentExplodeProgress = 0;
   let currentGender: Gender = 'male';
   let disposed = false;
+  let cachedMaleOrgans: Map<string, ManifestOrganInfo[]> | null = null;
+  let cachedFemaleOrgans: Map<string, ManifestOrganInfo[]> | null = null;
 
   const registerMeshPart = (
     mesh: THREE.Mesh,
@@ -709,6 +746,7 @@ export function buildAnatomyScene(
       isAnatomyPart: true,
     };
     clickableObjects.push(mesh);
+    clickableBySystem[system].push(mesh);
     if (!partObjectsMap.has(partId)) {
       partObjectsMap.set(partId, mesh);
     }
@@ -721,29 +759,9 @@ export function buildAnatomyScene(
 
   const applyGenderDimorphism = (gender: Gender) => {
     currentGender = gender;
-
-    // Smoothly adjust regional skin patches & shoulder/waist/hip proportions for Female vs Male
-    regionalSkinMeshes.forEach(({ mesh, isMammaryPatch, isWaistPatch, isHipPatch, isShoulderPatch, baseScale }) => {
-      if (isMammaryPatch) {
-        // When Female is active, VH_F_fat_L/R, Areola & Nipple provide the 3D breast contour
-        mesh.scale.copy(baseScale);
-      } else if (gender === 'female') {
-        if (isWaistPatch) {
-          mesh.scale.set(baseScale.x * 0.9, baseScale.y, baseScale.z * 0.92);
-        } else if (isHipPatch) {
-          mesh.scale.set(baseScale.x * 1.08, baseScale.y, baseScale.z * 1.05);
-        } else if (isShoulderPatch) {
-          mesh.scale.set(baseScale.x * 0.93, baseScale.y, baseScale.z * 0.95);
-        }
-      } else {
-        mesh.scale.copy(baseScale);
-      }
-    });
-
     updateMaterials(currentLayers, currentIsXray, currentSelectedPartId);
   };
 
-  // Setup GLTF + Draco + Meshopt Loaders
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath('/draco/');
 
@@ -751,178 +769,264 @@ export function buildAnatomyScene(
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   gltfLoader.setDRACOLoader(dracoLoader);
 
-  // Unified Z-Anatomy Metric Space -> Three.js Scene Space (Height = 1.72m * 2.90 = 4.988 units)
-  const SCENE_SCALE = 2.9;
-  const CENTER_Y_METERS = 0.86;
+  const loadWithRetry = async (url: string, retries = 2): Promise<any> => {
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      if (disposed) throw new Error('Disposed');
+      try {
+        return await gltfLoader.loadAsync(url);
+      } catch (err) {
+        lastErr = err;
+        if (attempt < retries) {
+          await new Promise((res) => setTimeout(res, 600 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastErr;
+  };
 
-  // Files to load from our unified Z-Anatomy + NIH HRA medical dataset
-  const MODEL_FILES: {
-    file: string;
-    isFemale: boolean;
-    scaleFactor?: number;
-    metricOffset: [number, number, number];
-  }[] = [
-    { file: 'skeletal_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'skeletal_female.glb', isFemale: true, scaleFactor: 0.88, metricOffset: [0.0079, 0.8461, 0.0641] },
-    { file: 'digestive_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'respiratory_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'renal_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'endocrine_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'lymphatic_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'visceral_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'reproductive_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'reproductive_female.glb', isFemale: true, scaleFactor: 0.88, metricOffset: [0.0079, 0.8461, 0.0641] },
-    { file: 'integumentary_female.glb', isFemale: true, scaleFactor: 0.92, metricOffset: [0.006, 0.885, 0.055] },
-    { file: 'cardiovascular_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'cardiovascular_female.glb', isFemale: true, scaleFactor: 0.88, metricOffset: [0.0079, 0.8461, 0.0641] },
-    { file: 'nervous_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'muscular_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-    { file: 'regional_male.glb', isFemale: false, metricOffset: [0, 0, 0] },
-  ];
+  const fetchJsonWithRetry = async (url: string, retries = 2): Promise<any> => {
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      if (disposed) throw new Error('Disposed');
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+        return await res.json();
+      } catch (err) {
+        lastErr = err;
+        if (attempt < retries) {
+          await new Promise((res) => setTimeout(res, 500 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastErr;
+  };
 
-  const loadUnifiedMedicalDataset = async () => {
+  const loadSingleSpec = async (spec: ModelFileSpec) => {
+    if (disposed || loadedFilesSet.has(spec.file)) return;
+    const { file, isFemale, isSkinShell, scaleFactor = 1.0, metricOffset } = spec;
+    const gltf = await loadWithRetry(`/models/${file}`);
+    if (disposed) return;
+
+    const model = gltf.scene;
+    const [dx, dy, dz] = metricOffset;
+    const effectiveScale = SCENE_SCALE * scaleFactor;
+    model.scale.set(effectiveScale, effectiveScale, effectiveScale);
+    model.position.set(
+      dx * SCENE_SCALE,
+      (dy - CENTER_Y_METERS) * SCENE_SCALE,
+      dz * SCENE_SCALE
+    );
+    model.updateMatrixWorld(true);
+    anatomyRoot.updateMatrixWorld(true);
+
+    // Special path for seamless continuous NIH Visible Human Male/Female skin shells
+    if (isSkinShell) {
+      const meshes: THREE.Mesh[] = [];
+      model.traverse((child: THREE.Object3D) => {
+        if (child instanceof THREE.Mesh) meshes.push(child);
+      });
+      const skinOrgan: ManifestOrganInfo = {
+        organ_id: isFemale ? 'vh_f_skin' : 'vh_m_skin',
+        name_en: isFemale
+          ? 'Human Body Surface & Skin (Female — Visible Human Project)'
+          : 'Human Body Surface & Skin (Male — Visible Human Project)',
+        ta2_latin: isFemale ? 'Cutis feminina (Integumentum)' : 'Cutis masculina (Integumentum)',
+        system: 'integumentary',
+        mesh_file: file,
+        node: isFemale ? 'VH_F_skin' : 'VH_M_skin',
+        path: ['Integumentary System', isFemale ? 'Female Reference Body' : 'Male Reference Body'],
+      };
+      for (const mesh of meshes) {
+        if (mesh.geometry) {
+          if (!mesh.geometry.attributes.normal) {
+            mesh.geometry.computeVertexNormals();
+          }
+          applyLivingSkinVertexColors(mesh.geometry, isFemale);
+        }
+        mesh.material = createLivingSkinMaterial(null);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        systemGroups.integumentary.attach(mesh);
+        registerMeshPart(
+          mesh,
+          skinOrgan,
+          'integumentary',
+          'integumentary',
+          new THREE.Vector3(0, 0, 0.72),
+          isFemale ? 'female' : 'male'
+        );
+      }
+      loadedFilesSet.add(file);
+      failedFilesSet.delete(file);
+      return;
+    }
+
+    // Index all nodes by BOTH raw GLTF name (`userData.name`) and sanitized name (`obj.name`)
+    const nodeMap = new Map<string, THREE.Object3D>();
+    model.traverse((obj: THREE.Object3D) => {
+      const rawName = obj.userData?.name as string | undefined;
+      if (rawName && !nodeMap.has(rawName)) {
+        nodeMap.set(rawName, obj);
+      }
+      if (obj.name && !nodeMap.has(obj.name)) {
+        nodeMap.set(obj.name, obj);
+      }
+    });
+
+    const sourceMap = isFemale ? cachedFemaleOrgans : cachedMaleOrgans;
+    const manifestOrgans = sourceMap?.get(file) || [];
+
+    for (const organ of manifestOrgans) {
+      const classified = classifyOrganToPart(organ, isFemale);
+      if (classified.skip) continue;
+
+      const targetNode =
+        nodeMap.get(organ.node) ||
+        nodeMap.get(THREE.PropertyBinding.sanitizeNodeName(organ.node));
+      if (!targetNode) continue;
+
+      const meshes: THREE.Mesh[] = [];
+      targetNode.traverse((child: THREE.Object3D) => {
+        if (child instanceof THREE.Mesh) meshes.push(child);
+      });
+
+      for (const mesh of meshes) {
+        mesh.material = createMedicalMaterial(
+          organ,
+          classified.partId,
+          classified.targetSystem
+        );
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+
+        systemGroups[classified.targetSystem].attach(mesh);
+        registerMeshPart(
+          mesh,
+          organ,
+          classified.partId,
+          classified.targetSystem,
+          classified.explodeDir,
+          classified.partGender
+        );
+
+        if (classified.partId === 'heart') {
+          heartMeshes.push({ mesh, baseScale: mesh.scale.clone() });
+        }
+      }
+    }
+
+    loadedFilesSet.add(file);
+    failedFilesSet.delete(file);
+  };
+
+  const runStagedLoad = async (specs: ModelFileSpec[]) => {
+    const totalFiles = MODEL_FILES.length;
+    callbacks?.onProgress?.(loadedFilesSet.size, totalFiles, 'กำลังเตรียมฐานข้อมูลกายวิภาคศาสตร์...');
+
     try {
-      const [maleRes, femaleRes] = await Promise.all([
-        fetch('/models/manifest.json'),
-        fetch('/models/manifest_female.json'),
-      ]);
-      const maleManifest = await maleRes.json();
-      const femaleManifest = await femaleRes.json();
+      if (!cachedMaleOrgans || !cachedFemaleOrgans) {
+        const [maleManifest, femaleManifest] = await Promise.all([
+          fetchJsonWithRetry('/models/manifest.json'),
+          fetchJsonWithRetry('/models/manifest_female.json'),
+        ]);
+        if (disposed) return;
 
-      const organsByFile = new Map<string, ManifestOrganInfo[]>();
-      for (const organ of (maleManifest.organs || []) as ManifestOrganInfo[]) {
-        const list = organsByFile.get(organ.mesh_file) || [];
-        list.push(organ);
-        organsByFile.set(organ.mesh_file, list);
-      }
-      for (const organ of (femaleManifest.organs || []) as ManifestOrganInfo[]) {
-        const list = organsByFile.get(organ.mesh_file) || [];
-        list.push(organ);
-        organsByFile.set(organ.mesh_file, list);
-      }
+        cachedMaleOrgans = new Map();
+        for (const organ of (maleManifest.organs || []) as ManifestOrganInfo[]) {
+          const list = cachedMaleOrgans.get(organ.mesh_file) || [];
+          list.push(organ);
+          cachedMaleOrgans.set(organ.mesh_file, list);
+        }
 
-      let loadedCount = 0;
-      const totalFiles = MODEL_FILES.length;
-      if (onProgressCallback) {
-        onProgressCallback(0, totalFiles);
+        cachedFemaleOrgans = new Map();
+        for (const organ of (femaleManifest.organs || []) as ManifestOrganInfo[]) {
+          const list = cachedFemaleOrgans.get(organ.mesh_file) || [];
+          list.push(organ);
+          cachedFemaleOrgans.set(organ.mesh_file, list);
+        }
       }
 
-      // Load GLBs in parallel batches for fast startup and responsive progressive rendering
-      await Promise.all(
-        MODEL_FILES.map(async ({ file, isFemale, scaleFactor = 1.0, metricOffset }) => {
+      // Concurrency-limited worker pool (max 3 simultaneous GLB downloads/decodes)
+      // Prevents RAM spikes and WebGL stalls on mobile/iPad/laptops!
+      const CONCURRENCY = 3;
+      let cursor = 0;
+
+      const worker = async () => {
+        while (cursor < specs.length && !disposed) {
+          const spec = specs[cursor++];
+          callbacks?.onProgress?.(loadedFilesSet.size, totalFiles, spec.label);
           try {
-            const gltf = await gltfLoader.loadAsync(`/models/${file}`);
-            if (disposed) return;
-
-            const model = gltf.scene;
-            const [dx, dy, dz] = metricOffset;
-            const effectiveScale = SCENE_SCALE * scaleFactor;
-            model.scale.set(effectiveScale, effectiveScale, effectiveScale);
-            model.position.set(
-              dx * SCENE_SCALE,
-              (dy - CENTER_Y_METERS) * SCENE_SCALE,
-              dz * SCENE_SCALE
-            );
-            model.updateMatrixWorld(true);
-            anatomyRoot.updateMatrixWorld(true);
-
-            // CRITICAL: Three.js GLTFLoader sanitizes `obj.name` via PropertyBinding.sanitizeNodeName
-            // (replacing spaces with '_' and removing '.', '(', ')') while storing the raw GLTF node name
-            // in `obj.userData.name`. We index BOTH so all 3,700+ organs match 100%!
-            const nodeMap = new Map<string, THREE.Object3D>();
-            model.traverse((obj) => {
-              const rawName = obj.userData?.name as string | undefined;
-              if (rawName && !nodeMap.has(rawName)) {
-                nodeMap.set(rawName, obj);
-              }
-              if (obj.name && !nodeMap.has(obj.name)) {
-                nodeMap.set(obj.name, obj);
-              }
-            });
-
-            const manifestOrgans = organsByFile.get(file) || [];
-            for (const organ of manifestOrgans) {
-              const classified = classifyOrganToPart(organ, isFemale);
-              if (classified.skip) continue;
-
-              const targetNode =
-                nodeMap.get(organ.node) ||
-                nodeMap.get(THREE.PropertyBinding.sanitizeNodeName(organ.node));
-              if (!targetNode) continue;
-
-              const meshes: THREE.Mesh[] = [];
-              targetNode.traverse((child) => {
-                if (child instanceof THREE.Mesh) {
-                  meshes.push(child);
-                }
-              });
-
-              for (const mesh of meshes) {
-                mesh.material = createMedicalMaterial(
-                  organ,
-                  classified.partId,
-                  classified.targetSystem
-                );
-                mesh.castShadow = classified.targetSystem !== 'integumentary';
-                mesh.receiveShadow = true;
-
-                systemGroups[classified.targetSystem].attach(mesh);
-                registerMeshPart(
-                  mesh,
-                  organ,
-                  classified.partId,
-                  classified.targetSystem,
-                  classified.explodeDir,
-                  classified.partGender
-                );
-
-                if (classified.partId === 'heart') {
-                  heartMeshes.push({ mesh, baseScale: mesh.scale.clone() });
-                }
-
-                if (file === 'regional_male.glb') {
-                  const lowerName = organ.name_en.toLowerCase();
-                  regionalSkinMeshes.push({
-                    mesh,
-                    basePos: mesh.position.clone(),
-                    baseScale: mesh.scale.clone(),
-                    isMammaryPatch: /\b(mammary region)\b/i.test(lowerName),
-                    isWaistPatch: /\b(umbilical|lumbar|lateral abdominal|epigastric|hypochondriac)\b/i.test(lowerName),
-                    isHipPatch: /\b(gluteal|hip|inguinal|pubic|trochanteric)\b/i.test(lowerName),
-                    isShoulderPatch: /\b(deltoid|acromial|scapular|infraclavicular|supraclavicular)\b/i.test(lowerName),
-                  });
-                }
-              }
-            }
+            await loadSingleSpec(spec);
           } catch (err) {
-            console.error(`Failed to load ${file}:`, err);
+            if (!disposed) {
+              console.error(`Failed to load ${spec.file}:`, err);
+              failedFilesSet.add(spec.file);
+            }
           } finally {
             if (!disposed) {
-              loadedCount++;
               applyGenderDimorphism(currentGender);
-              updateMaterials(currentLayers, currentIsXray, currentSelectedPartId);
               updateExplode(currentExplodeProgress);
-              if (onProgressCallback) {
-                onProgressCallback(loadedCount, totalFiles);
-              }
-              if (loadedCount >= totalFiles && onLoadedCallback) {
-                onLoadedCallback();
-              }
+              callbacks?.onProgress?.(loadedFilesSet.size + failedFilesSet.size, totalFiles, spec.label);
             }
           }
-        })
-      );
+        }
+      };
+
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, specs.length) }, () => worker()));
+
+      if (!disposed) {
+        if (failedFilesSet.size > 0) {
+          callbacks?.onError?.(Array.from(failedFilesSet));
+        }
+        callbacks?.onLoaded?.(failedFilesSet.size);
+      }
     } catch (err) {
       console.error('Failed to load anatomy manifests:', err);
-      if (onLoadedCallback) onLoadedCallback();
+      if (!disposed) {
+        callbacks?.onError?.(['manifest.json']);
+        callbacks?.onLoaded?.(1);
+      }
     }
   };
 
-  loadUnifiedMedicalDataset();
+  // Start initial staged load
+  runStagedLoad(MODEL_FILES);
 
-  /* =========================================================================
-     DYNAMIC MATERIAL, DEPTH-OCCLUSION & X-RAY UPDATER
-     ========================================================================= */
+  function retryFailed() {
+    if (disposed) return;
+    const toRetry = MODEL_FILES.filter(
+      (spec) => failedFilesSet.has(spec.file) || !loadedFilesSet.has(spec.file)
+    );
+    if (toRetry.length > 0) {
+      runStagedLoad(toRetry);
+    }
+  }
+
+  function getVisibleClickableObjects(layers: SystemLayerMap, gender: Gender): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
+    (Object.keys(clickableBySystem) as BodySystem[]).forEach((sysKey) => {
+      const layer = layers[sysKey];
+      const sysActive =
+        (layer.visible && layer.opacity > 0.05) ||
+        (sysKey === 'internal' &&
+          ((layers.circulatory.visible && layers.circulatory.opacity > 0.05) ||
+            (layers.nervous.visible && layers.nervous.opacity > 0.05)));
+      if (!sysActive) return;
+
+      const list = clickableBySystem[sysKey];
+      for (let i = 0; i < list.length; i++) {
+        const obj = list[i];
+        if (!obj.visible) continue;
+        const pg = obj.userData?.gender as Gender | undefined;
+        if (pg && pg !== gender) continue;
+        out.push(obj);
+      }
+    });
+    return out;
+  }
+
   function updateMaterials(
     layers: SystemLayerMap,
     isXray: boolean,
@@ -936,17 +1040,13 @@ export function buildAnatomyScene(
       const group = systemGroups[sysKey];
       const layerState = layers[sysKey];
 
-      // Group is visible if its own layer is visible, OR if it contains shared organs (heart/brain/mammary)
       group.visible =
         layerState.visible ||
-        (sysKey === 'internal' && (layers.circulatory.visible || layers.nervous.visible)) ||
-        (sysKey === 'integumentary' &&
-          (selectedPartId === 'mammary' ||
-            (currentGender === 'female' && (layers.internal.visible || layers.muscular.visible))));
+        (sysKey === 'internal' && (layers.circulatory.visible || layers.nervous.visible));
 
       group.traverse((child) => {
         if (child instanceof THREE.Mesh && child.material) {
-          // 1. Strict Sex-Specific Filtering (Zero male organs in Female mode, zero female organs in Male mode)
+          // Strict Sex-Specific Filtering
           const partGender = child.userData?.gender as Gender | undefined;
           if (partGender && partGender !== currentGender) {
             child.visible = false;
@@ -955,43 +1055,19 @@ export function buildAnatomyScene(
 
           const partId = child.userData?.partId as string | undefined;
 
-          // 2. Determine Effective Layer Opacity & Visibility
           let isLayerVisible = layerState.visible && layerState.opacity > 0.01;
           let targetOpacity = layerState.opacity;
 
-          // Heart is visible in both Internal and Cardiovascular views
           if (partId === 'heart') {
             const intOp = layers.internal.visible ? layers.internal.opacity : 0;
             const cirOp = layers.circulatory.visible ? layers.circulatory.opacity : 0;
             targetOpacity = Math.max(intOp, cirOp);
             isLayerVisible = targetOpacity > 0.01;
-          }
-          // Brain & Eyeballs are visible when Nervous system is active
-          else if (partId === 'brain') {
+          } else if (partId === 'brain') {
             const nrvOp = layers.nervous.visible ? layers.nervous.opacity : 0;
             targetOpacity = nrvOp;
             isLayerVisible = targetOpacity > 0.01;
-          }
-          // In Female mode, keep the 3D breast envelope softly translucent (0.38) and nipple/areola visible (0.9)
-          // when Internal or Muscular layers are active so the mammary gland lobes sit inside a real breast contour!
-          else if (partId === 'mammary' && sysKey === 'integumentary' && currentGender === 'female') {
-            if (layers.integumentary.visible && layers.integumentary.opacity > 0.01) {
-              isLayerVisible = true;
-              targetOpacity = layers.integumentary.opacity;
-            } else if (layers.internal.visible || layers.muscular.visible || selectedPartId === 'mammary') {
-              const rawLabel = String(child.userData?.rawLabel || '').toLowerCase();
-              const isNippleOrAreola = /\b(areola|nipple|tubercles)\b/i.test(rawLabel);
-              const baseRefOp = Math.max(
-                layers.internal.visible ? layers.internal.opacity : 0,
-                layers.muscular.visible ? layers.muscular.opacity : 0,
-                selectedPartId === 'mammary' ? 1.0 : 0
-              );
-              isLayerVisible = baseRefOp > 0.01;
-              targetOpacity = (isNippleOrAreola ? 0.92 : 0.36) * baseRefOp;
-            }
-          }
-          // If user explicitly clicks "ดูต่อมน้ำนม" ('mammary'), show the internal mammary gland lobes & ducts
-          else if (partId === 'mammary' && selectedPartId === 'mammary') {
+          } else if (partId === 'mammary' && selectedPartId === 'mammary' && currentGender === 'female') {
             isLayerVisible = true;
             targetOpacity = 1.0;
           }
@@ -1001,9 +1077,9 @@ export function buildAnatomyScene(
             return;
           }
 
-          const isSelected = selectedPartId && partId === selectedPartId;
+          const isSelected = Boolean(selectedPartId && partId === selectedPartId);
           const hasSelection = Boolean(selectedPartId);
-          const mat = child.material as THREE.MeshStandardMaterial;
+          const mat = child.material as THREE.MeshPhysicalMaterial;
 
           if (isXray) {
             mat.transparent = true;
@@ -1013,9 +1089,14 @@ export function buildAnatomyScene(
               mat.emissive = new THREE.Color(0x00f5d4);
               mat.emissiveIntensity = 0.65;
             } else {
-              mat.opacity = sysKey === 'skeletal' ? 0.32 * targetOpacity : 0.16 * targetOpacity;
+              mat.opacity =
+                sysKey === 'skeletal'
+                  ? 0.34 * targetOpacity
+                  : sysKey === 'integumentary'
+                  ? 0.14 * targetOpacity
+                  : 0.18 * targetOpacity;
               mat.emissive = new THREE.Color(0x0284c7);
-              mat.emissiveIntensity = 0.2;
+              mat.emissiveIntensity = 0.22;
             }
           } else {
             let finalOpacity = targetOpacity;
@@ -1023,10 +1104,9 @@ export function buildAnatomyScene(
               if (isSelected) {
                 finalOpacity = Math.max(targetOpacity, 0.98);
                 mat.emissive = new THREE.Color(0x0ea5e9);
-                mat.emissiveIntensity = 0.38;
+                mat.emissiveIntensity = 0.32;
               } else {
-                // Keep non-selected structures softly dimmed for focus without breaking depth occlusion on bones
-                finalOpacity = targetOpacity * (sysKey === 'integumentary' ? 0.25 : 0.45);
+                finalOpacity = targetOpacity * (sysKey === 'integumentary' ? 0.22 : 0.42);
                 mat.emissive = new THREE.Color(0x000000);
                 mat.emissiveIntensity = 0;
               }
@@ -1035,8 +1115,6 @@ export function buildAnatomyScene(
               mat.emissiveIntensity = 0;
             }
 
-            // CRITICAL FOR MEDICAL-GRADE RENDERING:
-            // Opaque meshes (>= 0.98) MUST use transparent=false and depthWrite=true so they never overlap or ghost!
             if (finalOpacity >= 0.98) {
               mat.transparent = false;
               mat.opacity = 1.0;
@@ -1055,9 +1133,6 @@ export function buildAnatomyScene(
     });
   }
 
-  /* =========================================================================
-     EXPLODED VIEW CONTROLLER
-     ========================================================================= */
   function updateExplode(progress: number) {
     currentExplodeProgress = progress;
     explodeDataMap.forEach((data, obj) => {
@@ -1069,16 +1144,14 @@ export function buildAnatomyScene(
     });
   }
 
-  /* =========================================================================
-     HEARTBEAT PHYSIOLOGICAL ANIMATION LOOP
-     ========================================================================= */
   function tick(time: number) {
     if (heartMeshes.length > 0) {
       const beat =
         1 +
         0.028 * Math.pow(Math.sin(time * 3.8), 6) +
         0.014 * Math.pow(Math.sin(time * 3.8 + 0.45), 4);
-      for (const { mesh, baseScale } of heartMeshes) {
+      for (let i = 0; i < heartMeshes.length; i++) {
+        const { mesh, baseScale } = heartMeshes[i];
         if (mesh.visible) {
           mesh.scale.set(baseScale.x * beat, baseScale.y * beat, baseScale.z * beat);
         }
@@ -1088,6 +1161,26 @@ export function buildAnatomyScene(
 
   function dispose() {
     disposed = true;
+    // Free all geometries & materials cleanly to prevent GPU/RAM leaks
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
+
+    anatomyRoot.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+          obj.geometry.dispose();
+          disposedGeos.add(obj.geometry);
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !disposedMats.has(m)) {
+            m.dispose();
+            disposedMats.add(m);
+          }
+        }
+      }
+    });
+
     scene.remove(anatomyRoot);
     dracoLoader.dispose();
   }
@@ -1095,10 +1188,12 @@ export function buildAnatomyScene(
   return {
     systemGroups,
     clickableObjects,
+    getVisibleClickableObjects,
     partObjectsMap,
     updateMaterials,
     updateExplode,
     setGender: applyGenderDimorphism,
+    retryFailed,
     tick,
     dispose,
   };

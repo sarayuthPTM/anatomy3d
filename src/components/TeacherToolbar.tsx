@@ -134,21 +134,21 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
       )}
 
       {/* Main Teacher Toolbar Bar */}
-      <div className="glass-panel px-3 py-2 rounded-2xl shadow-2xl border border-slate-700/80 flex items-center gap-1.5 sm:gap-2 text-white">
+      <div className="glass-panel px-2.5 sm:px-3 py-2 rounded-2xl shadow-2xl border border-slate-700/80 flex items-center gap-1.5 sm:gap-2 text-white overflow-x-auto max-w-full">
         {/* Camera Views Preset Trigger */}
         <button
           onClick={() => {
             setShowPresetsMenu(!showPresetsMenu);
             setShowExplodeSlider(false);
           }}
-          className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all ${
+          className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
             showPresetsMenu
               ? 'bg-sky-500 text-slate-950 border-sky-400'
               : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200'
           }`}
           title="เลือกมุมมองอวัยวะ"
         >
-          <Camera className="w-4 h-4 text-sky-400" />
+          <Camera className="w-4 h-4 text-sky-400 flex-shrink-0" />
           <span className="hidden sm:inline">มุมมอง</span>
         </button>
 
@@ -158,14 +158,14 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
             setShowExplodeSlider(!showExplodeSlider);
             setShowPresetsMenu(false);
           }}
-          className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all ${
+          className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
             showExplodeSlider || explodeProgress > 0
               ? 'bg-indigo-600 text-white border-indigo-400'
               : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200'
           }`}
           title="ระเบิดคลี่ชิ้นส่วนอวัยวะ"
         >
-          <Scissors className="w-4 h-4 text-indigo-300" />
+          <Scissors className="w-4 h-4 text-indigo-300 flex-shrink-0" />
           <span className="hidden sm:inline">คลี่ชิ้นส่วน</span>
           {explodeProgress > 0 && (
             <span className="text-[10px] font-mono bg-indigo-900 px-1.5 py-0.5 rounded">
@@ -177,41 +177,41 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
         {/* Auto Rotate 360 */}
         <button
           onClick={onToggleAutoRotate}
-          className={`p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all ${
+          className={`p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
             autoRotate
               ? 'bg-emerald-600 text-white border-emerald-400 shadow-emerald-900/50 shadow'
               : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
           }`}
           title={autoRotate ? 'หยุดหมุนรอบตัว' : 'หมุนรอบตัว 360°'}
         >
-          <RotateCw className={`w-4 h-4 ${autoRotate ? 'animate-spin' : ''}`} />
+          <RotateCw className={`w-4 h-4 flex-shrink-0 ${autoRotate ? 'animate-spin' : ''}`} />
           <span className="hidden sm:inline">หมุน 360°</span>
         </button>
 
-        <div className="h-6 w-px bg-slate-700 mx-0.5" />
+        <div className="h-6 w-px bg-slate-700 mx-0.5 flex-shrink-0" />
 
         {/* Teacher Drawing Tool */}
         <button
           onClick={onToggleAnnotate}
-          className={`p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all ${
+          className={`p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
             isAnnotating
               ? 'bg-amber-500 text-slate-950 border-amber-300 shadow'
               : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
           }`}
           title="เครื่องมือปากกาวาดหน้าจอสำหรับคุณครู"
         >
-          <PenTool className="w-4 h-4" />
+          <PenTool className="w-4 h-4 flex-shrink-0" />
           <span className="hidden sm:inline">ปากกาสอน</span>
         </button>
 
         {/* Color Palette for Teacher Pen */}
         {isAnnotating && (
-          <div className="flex items-center gap-1 px-1 bg-slate-900/90 rounded-xl py-1 border border-slate-700">
+          <div className="flex items-center gap-1 px-1 bg-slate-900/90 rounded-xl py-1 border border-slate-700 flex-shrink-0">
             {brushColors.map((c) => (
               <button
                 key={c.color}
                 onClick={() => onChangeBrushColor(c.color)}
-                className={`w-5 h-5 rounded-full border-2 transition-transform ${
+                className={`w-5 h-5 rounded-full border-2 transition-transform cursor-pointer ${
                   brushColor === c.color ? 'scale-110 border-white' : 'border-transparent opacity-70 hover:opacity-100'
                 }`}
                 style={{ backgroundColor: c.color }}
@@ -220,7 +220,7 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
             ))}
             <button
               onClick={handleClearDrawing}
-              className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800"
+              className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-slate-800 cursor-pointer"
               title="ลบเส้นวาดทั้งหมด"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -231,7 +231,7 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
         {/* Laser Pointer */}
         <button
           onClick={onToggleLaserPointer}
-          className={`p-2 rounded-xl text-xs font-bold border transition-all ${
+          className={`p-2 rounded-xl text-xs font-bold border transition-all flex-shrink-0 cursor-pointer ${
             isLaserPointer
               ? 'bg-rose-600 text-white border-rose-400 shadow-rose-900/50 shadow'
               : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-300'
@@ -244,29 +244,29 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
         {/* Snapshot export button */}
         <button
           onClick={handleCaptureSnapshot}
-          className="p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1.5 transition-all"
+          className="p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1.5 transition-all whitespace-nowrap flex-shrink-0 cursor-pointer"
           title="ถ่ายภาพความละเอียดสูงบันทึกภาพ PNG สำหรับทำใบงานหรือสไลด์สอน"
         >
-          <Download className="w-4 h-4 text-sky-400" />
+          <Download className="w-4 h-4 text-sky-400 flex-shrink-0" />
           <span className="hidden sm:inline">แคปภาพ</span>
         </button>
 
-        <div className="h-6 w-px bg-slate-700 mx-0.5" />
+        <div className="h-6 w-px bg-slate-700 mx-0.5 flex-shrink-0" />
 
         {/* Quiz Button */}
         <button
           onClick={onOpenQuiz}
-          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 flex items-center gap-1.5 shadow-lg shadow-amber-500/25 transition-all hover:scale-105 active:scale-95"
+          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 flex items-center gap-1.5 shadow-lg shadow-amber-500/25 transition-all hover:scale-105 active:scale-95 whitespace-nowrap flex-shrink-0 cursor-pointer"
           title="โหมดแบบทดสอบอินเตอร์แอคทีฟ"
         >
-          <HelpCircle className="w-4 h-4" />
+          <HelpCircle className="w-4 h-4 flex-shrink-0" />
           <span>แบบทดสอบ 3D</span>
         </button>
 
         {/* Fullscreen */}
         <button
           onClick={toggleFullscreen}
-          className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 transition-colors"
+          className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 transition-colors flex-shrink-0 cursor-pointer"
           title={isFullscreen ? 'ออกจากเต็มจอ' : 'เปิดเต็มจอ'}
         >
           {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}

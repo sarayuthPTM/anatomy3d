@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Volume2,
@@ -21,6 +21,19 @@ interface InfoCardProps {
 export const InfoCard: React.FC<InfoCardProps> = ({ part, onClose, onFocus }) => {
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'functions' | 'clinical'>('overview');
+
+  useEffect(() => {
+    setActiveTab('overview');
+    setIsPlayingAudio(false);
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    return () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [part?.id]);
 
   if (!part) return null;
 

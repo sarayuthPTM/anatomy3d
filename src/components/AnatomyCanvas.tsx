@@ -1,9 +1,12 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildAnatomyScene, AnatomyModelSystem } from '../lib/anatomyModelBuilder';
+import { createStudioPedestalTexture } from '../lib/anatomyMaterials';
 import { AnatomicalPart, CameraPreset, Gender, SystemLayerMap } from '../types/anatomy';
 import { anatomicalParts } from '../data/anatomyData';
+import { AlertTriangle, RotateCcw } from 'lucide-react';
 
 interface AnatomyCanvasProps {
   gender: Gender;
@@ -48,23 +51,23 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
   const [hoveredPart, setHoveredPart] = useState<AnatomicalPart | null>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [loadProgress, setLoadProgress] = useState<{ loaded: number; total: number }>({ loaded: 0, total: 4 });
+  const [loadProgress, setLoadProgress] = useState<{ loaded: number; total: number; label?: string }>({
+    loaded: 0,
+    total: 17,
+  });
   const [isLoaded, setIsLoaded] = useState(false);
+  const [failedFiles, setFailedFiles] = useState<string[]>([]);
+  const [contextLost, setContextLost] = useState(false);
 
   // Smooth camera lerp targets
   const targetCamPos = useRef<THREE.Vector3 | null>(null);
   const targetLookAt = useRef<THREE.Vector3 | null>(null);
   const systemLayersRef = useRef<SystemLayerMap>(systemLayers);
   const genderRef = useRef<Gender>(gender);
-  useEffect(() => {
-    systemLayersRef.current = systemLayers;
-  }, [systemLayers]);
-  useEffect(() => {
-    genderRef.current = gender;
-    if (modelSystemRef.current) {
-      modelSystemRef.current.setGender(gender);
-    }
-  }, [gender]);
+  const autoRotateRef = useRef<boolean>(autoRotate);
+  const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
+  const hoverRafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
 
   // Drawing state
   const isDrawing = useRef(false);
@@ -73,81 +76,155 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   // Laser pointer position
   const [laserPos, setLaserPos] = useState<{ x: number; y: number } | null>(null);
 
+  useEffect(() => {
+    systemLayersRef.current = systemLayers;
+  }, [systemLayers]);
+
+  useEffect(() => {
+    autoRotateRef.current = autoRotate;
+    if (controlsRef.current) {
+      controlsRef.current.autoRotate = autoRotate;
+    }
+  }, [autoRotate]);
+
+  useEffect(() => {
+    genderRef.current = gender;
+    if (modelSystemRef.current) {
+      modelSystemRef.current.setGender(gender);
+    }
+  }, [gender]);
+
   // Initialize Three.js Scene
   useEffect(() => {
-    if (!containerRef.current || !canvasRef.current) return;
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
 
-    const width = containerRef.current.clientWidth;
-    const height = containerRef.current.clientHeight;
+    const width = Math.max(container.clientWidth, 1);
+    const height = Math.max(container.clientHeight, 1);
 
     // 1. Scene
     const scene = new THREE.Scene();
     sceneRef.current = scene;
-    scene.background = new THREE.Color(0x040814); // Medical navy-dark
+    scene.background = new THREE.Color(0x060b18);
 
-    // Subtle grid/pedestal in 3D space right under the human feet (y = -2.5)
+    // Subtle medical-studio floor grid + glowing calibration pedestal
     const gridHelper = new THREE.GridHelper(10, 20, 0x1e293b, 0x0f172a);
     gridHelper.position.y = -2.52;
     scene.add(gridHelper);
 
+    const pedestalTex = createStudioPedestalTexture();
+    const pedestalGeo = new THREE.CircleGeometry(2.6, 64);
+    const pedestalMat = new THREE.MeshBasicMaterial({
+      map: pedestalTex,
+      transparent: true,
+      depthWrite: false,
+    });
+    const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
+    pedestal.rotation.x = -Math.PI / 2;
+    pedestal.position.y = -2.505;
+    scene.add(pedestal);
+
     // 2. Camera
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-    camera.position.set(0, 0.25, 6.4);
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+    camera.position.set(0, 0.25, 6.6);
     cameraRef.current = camera;
 
-    // 3. Renderer
+    // 3. Renderer (ACES Filmic ToneMapping + sRGB for lifelike skin & organ realism)
     const renderer = new THREE.WebGLRenderer({
-      canvas: canvasRef.current,
+      canvas,
       antialias: true,
-      alpha: true,
-      preserveDrawingBuffer: true, // For capturing screenshots
+      alpha: false,
+      preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     rendererRef.current = renderer;
 
-    // 4. Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
-    scene.add(ambientLight);
+    // 4. Procedural Studio Environment IBL (zero external download!)
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
 
-    const mainLight = new THREE.DirectionalLight(0xffffff, 1.4);
-    mainLight.position.set(5, 8, 7);
-    mainLight.castShadow = true;
-    scene.add(mainLight);
+    // 5. Balanced 4-Point Medical Studio Lighting (warm key + cool fill + rim + soft bounce)
+    const hemiLight = new THREE.HemisphereLight(0xf2f7ff, 0x2a1f1c, 0.65);
+    scene.add(hemiLight);
 
-    const fillLight = new THREE.DirectionalLight(0x90e0ef, 0.8);
-    fillLight.position.set(-6, 3, 5);
+    const keyLight = new THREE.DirectionalLight(0xfff4ea, 1.35);
+    keyLight.position.set(4.5, 6.5, 6.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 22;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xc8e3ff, 0.72);
+    fillLight.position.set(-5.5, 2.5, 4.5);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x0284c7, 1.6);
-    rimLight.position.set(0, 5, -8);
+    const rimLight = new THREE.DirectionalLight(0x60b8ff, 1.15);
+    rimLight.position.set(0, 4.5, -7.5);
     scene.add(rimLight);
 
-    const bottomWarm = new THREE.DirectionalLight(0xffeedd, 0.4);
-    bottomWarm.position.set(0, -6, 2);
-    scene.add(bottomWarm);
+    const bottomBounce = new THREE.DirectionalLight(0xf0d9c8, 0.35);
+    bottomBounce.position.set(0, -5, 3);
+    scene.add(bottomBounce);
 
-    // 5. OrbitControls
+    // 6. OrbitControls (cancel camera fly-to immediately on user drag/zoom!)
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.05;
-    controls.maxDistance = 20;
-    controls.minDistance = 1.0;
-    controls.target.set(0, 0.15, 0);
+    controls.dampingFactor = 0.06;
+    controls.maxDistance = 18;
+    controls.minDistance = 0.9;
+    controls.target.set(0, 0.1, 0);
     controlsRef.current = controls;
 
-    // 6. Build Anatomy Models (Real 3D Medical GLB Meshes)
-    const modelSystem = buildAnatomyScene(
-      scene,
-      (loaded, total) => setLoadProgress({ loaded, total }),
-      () => setIsLoaded(true)
-    );
+    const handleControlStart = () => {
+      targetCamPos.current = null;
+      targetLookAt.current = null;
+    };
+    controls.addEventListener('start', handleControlStart);
+
+    // 7. WebGL Context Loss & Restore Recovery
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+    };
+    const handleContextRestored = () => {
+      setContextLost(false);
+      modelSystemRef.current?.updateMaterials(
+        systemLayersRef.current,
+        false,
+        null
+      );
+    };
+    canvas.addEventListener('webglcontextlost', handleContextLost, false);
+    canvas.addEventListener('webglcontextrestored', handleContextRestored, false);
+
+    // 8. Build Anatomy Models (Staged Priority Loading + Seamless Male/Female Skin)
+    const modelSystem = buildAnatomyScene(scene, {
+      onProgress: (loaded, total, label) => {
+        setLoadProgress({ loaded, total, label });
+      },
+      onLoaded: (failedCount) => {
+        setIsLoaded(true);
+        if (failedCount === 0) setFailedFiles([]);
+      },
+      onError: (files) => {
+        setFailedFiles(files);
+      },
+    });
     modelSystemRef.current = modelSystem;
 
-    // 7. Animation Loop
+    // 9. Animation Loop
     let animationFrameId: number;
     const clock = new THREE.Clock();
 
@@ -155,39 +232,38 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       animationFrameId = requestAnimationFrame(animate);
       const elapsedTime = clock.getElapsedTime();
 
-      // Camera lerping
       if (targetCamPos.current && targetLookAt.current) {
-        camera.position.lerp(targetCamPos.current, 0.06);
-        controls.target.lerp(targetLookAt.current, 0.06);
-
-        if (camera.position.distanceTo(targetCamPos.current) < 0.04) {
+        camera.position.lerp(targetCamPos.current, 0.07);
+        controls.target.lerp(targetLookAt.current, 0.07);
+        if (
+          camera.position.distanceTo(targetCamPos.current) < 0.04 &&
+          controls.target.distanceTo(targetLookAt.current) < 0.04
+        ) {
           targetCamPos.current = null;
           targetLookAt.current = null;
         }
       }
 
-      controls.autoRotate = autoRotate;
-      controls.autoRotateSpeed = 1.2;
+      controls.autoRotate = autoRotateRef.current;
+      controls.autoRotateSpeed = 1.1;
       controls.update();
 
-      // Heart and pulse animation
       modelSystem.tick(elapsedTime);
-
       renderer.render(scene, camera);
     };
 
     animate();
 
-    // 8. Resize Handler
+    // 10. Resize Handler (preserves existing drawings when possible)
     const handleResize = () => {
       if (!containerRef.current) return;
-      const w = containerRef.current.clientWidth;
-      const h = containerRef.current.clientHeight;
+      const w = Math.max(containerRef.current.clientWidth, 1);
+      const h = Math.max(containerRef.current.clientHeight, 1);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
 
-      if (paintCanvasRef.current) {
+      if (paintCanvasRef.current && (paintCanvasRef.current.width !== w || paintCanvasRef.current.height !== h)) {
         paintCanvasRef.current.width = w;
         paintCanvasRef.current.height = h;
       }
@@ -198,24 +274,34 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
     return () => {
       cancelAnimationFrame(animationFrameId);
+      if (hoverRafRef.current !== null) {
+        cancelAnimationFrame(hoverRafRef.current);
+      }
       window.removeEventListener('resize', handleResize);
+      controls.removeEventListener('start', handleControlStart);
+      canvas.removeEventListener('webglcontextlost', handleContextLost);
+      canvas.removeEventListener('webglcontextrestored', handleContextRestored);
       controls.dispose();
       modelSystem.dispose();
+      pedestalGeo.dispose();
+      pedestalMat.dispose();
+      pedestalTex.dispose();
+      gridHelper.geometry.dispose();
+      (gridHelper.material as THREE.Material).dispose();
+      envTarget.dispose();
+      pmremGenerator.dispose();
       renderer.dispose();
     };
   }, []);
 
-  // Update Auto-rotate setting
-  useEffect(() => {
-    if (controlsRef.current) {
-      controlsRef.current.autoRotate = autoRotate;
-    }
-  }, [autoRotate]);
-
-  // Update Materials when layers or selectedPart changes
+  // Update Materials when layers, x-ray or selectedPart changes
   useEffect(() => {
     if (modelSystemRef.current) {
-      modelSystemRef.current.updateMaterials(systemLayers, isXray, selectedPart ? selectedPart.id : null);
+      modelSystemRef.current.updateMaterials(
+        systemLayers,
+        isXray,
+        selectedPart ? selectedPart.id : null
+      );
     }
   }, [systemLayers, isXray, selectedPart]);
 
@@ -237,7 +323,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   // Selected Part camera fly-to
   useEffect(() => {
     if (selectedPart && cameraRef.current && controlsRef.current) {
-      const [x, y, z] = selectedPart.position;
+      const [x, y, z] = selectedPart.cameraTarget || selectedPart.position;
       targetLookAt.current = new THREE.Vector3(x, y, z);
 
       const dist = selectedPart.cameraDistance || 2.0;
@@ -245,130 +331,141 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     }
   }, [selectedPart]);
 
-  // Raycasting (Hover & Click) with Zygote Body style translucent layer penetration
-  const raycastAtEvent = useCallback((event: React.MouseEvent) => {
+  // Fast, scoped raycasting over ONLY visible & current-gender meshes
+  const raycastAtCoords = useCallback((clientX: number, clientY: number) => {
     if (!containerRef.current || !cameraRef.current || !modelSystemRef.current) return null;
 
     const rect = containerRef.current.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    const y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    const x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+    const layers = systemLayersRef.current;
+    const visibleTargets = modelSystemRef.current.getVisibleClickableObjects(layers, genderRef.current);
+    if (visibleTargets.length === 0) return null;
 
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(new THREE.Vector2(x, y), cameraRef.current);
 
-    const intersects = raycaster.intersectObjects(modelSystemRef.current.clickableObjects, true);
-    const layers = systemLayersRef.current;
+    const intersects = raycaster.intersectObjects(visibleTargets, false);
+    if (intersects.length === 0) return null;
 
-    if (intersects.length > 0) {
-      // Collect valid hits whose system layer is visible
-      const validHits: {
-        partId: string;
-        system: keyof SystemLayerMap;
-        manifestOrgan?: { name_en?: string; ta2_latin?: string; path?: string[] };
-      }[] = [];
+    const validHits: {
+      partId: string;
+      system: keyof SystemLayerMap;
+      manifestOrgan?: { name_en?: string; ta2_latin?: string; path?: string[] };
+    }[] = [];
 
-      for (const hit of intersects) {
-        let currentObj: THREE.Object3D | null = hit.object;
-        while (currentObj && !currentObj.userData?.partId && currentObj.parent) {
-          currentObj = currentObj.parent;
-        }
-        if (currentObj && currentObj.userData?.partId && currentObj.userData?.system) {
-          if (!currentObj.visible) continue;
-          if (currentObj.userData?.gender && currentObj.userData.gender !== genderRef.current) {
-            continue;
-          }
-          const sys = currentObj.userData.system as keyof SystemLayerMap;
-          const pId = currentObj.userData.partId as string;
-          const layerCfg = layers[sys];
-          const isSharedVisible =
-            (pId === 'heart' && (layers.internal.visible || layers.circulatory.visible)) ||
-            (pId === 'brain' && layers.nervous.visible);
-
-          if ((layerCfg && layerCfg.visible && layerCfg.opacity > 0.05) || isSharedVisible) {
-            validHits.push({
-              partId: pId,
-              system: sys,
-              manifestOrgan: currentObj.userData.manifestOrgan,
-            });
-          }
-        }
-      }
-
-      if (validHits.length === 0) return null;
-
-      // Penetrate translucent outer layers (Skin < 75%, Muscles < 65%, Ribcage/Skull < 65%)
-      // when there is a deeper anatomical structure behind them
-      let chosenHit = validHits[0];
-      for (let i = 0; i < validHits.length; i++) {
-        const candidate = validHits[i];
-        const hasDeeper = i < validHits.length - 1;
-        const opacity = layers[candidate.system]?.opacity ?? 1;
-
-        if (candidate.system === 'integumentary' && opacity < 0.75 && hasDeeper) {
-          continue;
-        }
-        if (candidate.system === 'muscular' && opacity < 0.65 && hasDeeper) {
-          continue;
-        }
-        if (candidate.system === 'skeletal' && opacity < 0.65 && hasDeeper) {
-          continue;
-        }
-        chosenHit = candidate;
-        break;
-      }
-
-      const found = anatomicalParts.find((p) => p.id === chosenHit.partId);
-      if (!found) return null;
-
-      if (chosenHit.manifestOrgan) {
-        return {
-          ...found,
-          specificNameEn: chosenHit.manifestOrgan.name_en,
-          ta2Latin: chosenHit.manifestOrgan.ta2_latin,
-          hierarchyPath: chosenHit.manifestOrgan.path,
-        };
-      }
-      return found;
+    for (const hit of intersects) {
+      const obj = hit.object;
+      if (!obj.visible || !obj.userData?.partId || !obj.userData?.system) continue;
+      if (obj.userData?.gender && obj.userData.gender !== genderRef.current) continue;
+      validHits.push({
+        partId: obj.userData.partId as string,
+        system: obj.userData.system as keyof SystemLayerMap,
+        manifestOrgan: obj.userData.manifestOrgan,
+      });
     }
-    return null;
+
+    if (validHits.length === 0) return null;
+
+    // Penetrate translucent outer layers when deeper structures lie behind
+    let chosenHit = validHits[0];
+    for (let i = 0; i < validHits.length; i++) {
+      const candidate = validHits[i];
+      const hasDeeper = i < validHits.length - 1;
+      const opacity = layers[candidate.system]?.opacity ?? 1;
+
+      if (candidate.system === 'integumentary' && opacity < 0.75 && hasDeeper) continue;
+      if (candidate.system === 'muscular' && opacity < 0.65 && hasDeeper) continue;
+      if (candidate.system === 'skeletal' && opacity < 0.65 && hasDeeper) continue;
+      chosenHit = candidate;
+      break;
+    }
+
+    const found = anatomicalParts.find((p) => p.id === chosenHit.partId);
+    if (!found) return null;
+
+    if (chosenHit.manifestOrgan) {
+      return {
+        ...found,
+        specificNameEn: chosenHit.manifestOrgan.name_en,
+        ta2Latin: chosenHit.manifestOrgan.ta2_latin,
+        hierarchyPath: chosenHit.manifestOrgan.path,
+      };
+    }
+    return found;
   }, []);
 
-  const handlePointerMove = (e: React.MouseEvent) => {
+  const handlePointerDown = (e: React.PointerEvent) => {
+    pointerDownPos.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (rect) {
-      setMousePos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-    }
-
-    if (isLaserPointer && rect) {
-      setLaserPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      const rx = e.clientX - rect.left;
+      const ry = e.clientY - rect.top;
+      setMousePos({ x: rx, y: ry });
+      if (isLaserPointer) {
+        setLaserPos({ x: rx, y: ry });
+      }
     }
 
     if (isAnnotating) {
-      handlePaintMove(e);
       return;
     }
 
-    const hit = raycastAtEvent(e);
-    setHoveredPart(hit);
-  };
-
-  const handleCanvasClick = (e: React.MouseEvent) => {
-    if (isAnnotating) return;
-    const hit = raycastAtEvent(e);
-    if (hit) {
-      onSelectPart(hit);
+    // Throttle hover raycast to 1 per animation frame for buttery smoothness
+    pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+    if (hoverRafRef.current === null) {
+      hoverRafRef.current = requestAnimationFrame(() => {
+        hoverRafRef.current = null;
+        if (pendingPointerRef.current && !isDrawing.current) {
+          const hit = raycastAtCoords(
+            pendingPointerRef.current.clientX,
+            pendingPointerRef.current.clientY
+          );
+          setHoveredPart(hit);
+        }
+      });
     }
   };
 
-  // Teacher Drawing Canvas Handlers
-  const handlePaintDown = (e: React.MouseEvent) => {
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (isAnnotating || !pointerDownPos.current) {
+      pointerDownPos.current = null;
+      return;
+    }
+    // Distinguish crisp click (< 6px movement) from orbit drag!
+    const dist = Math.hypot(
+      e.clientX - pointerDownPos.current.x,
+      e.clientY - pointerDownPos.current.y
+    );
+    pointerDownPos.current = null;
+    if (dist < 6) {
+      const hit = raycastAtCoords(e.clientX, e.clientY);
+      if (hit) {
+        onSelectPart(hit);
+      }
+    }
+  };
+
+  const handlePointerLeave = () => {
+    setHoveredPart(null);
+    setLaserPos(null);
+    pointerDownPos.current = null;
+  };
+
+  // Teacher Drawing Canvas Handlers (supports both mouse & touch pointer events)
+  const handlePaintDown = (e: React.PointerEvent) => {
     if (!isAnnotating || !paintCanvasRef.current) return;
     isDrawing.current = true;
+    paintCanvasRef.current.setPointerCapture(e.pointerId);
     const rect = paintCanvasRef.current.getBoundingClientRect();
     lastDrawPos.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
-  const handlePaintMove = (e: React.MouseEvent) => {
+  const handlePaintMove = (e: React.PointerEvent) => {
     if (!isDrawing.current || !paintCanvasRef.current || !lastDrawPos.current) return;
     const ctx = paintCanvasRef.current.getContext('2d');
     if (!ctx) return;
@@ -395,6 +492,12 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     lastDrawPos.current = null;
   };
 
+  const handleRetryLoad = () => {
+    setFailedFiles([]);
+    setIsLoaded(false);
+    modelSystemRef.current?.retryFailed();
+  };
+
   // High-res Snapshot Generator
   const takeSnapshot = useCallback(() => {
     if (!rendererRef.current || !sceneRef.current || !cameraRef.current) return;
@@ -402,7 +505,6 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     rendererRef.current.render(sceneRef.current, cameraRef.current);
     const threeDataUrl = rendererRef.current.domElement.toDataURL('image/png');
 
-    // If there is drawing on paintCanvas, merge them
     if (paintCanvasRef.current) {
       const mergedCanvas = document.createElement('canvas');
       mergedCanvas.width = paintCanvasRef.current.width;
@@ -414,19 +516,21 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
           mctx.drawImage(img, 0, 0);
           mctx.drawImage(paintCanvasRef.current!, 0, 0);
 
-          // Add timestamp and title watermark
-          mctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+          mctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
           mctx.fillRect(20, mergedCanvas.height - 50, 480, 36);
           mctx.font = 'bold 15px Prompt, sans-serif';
           mctx.fillStyle = '#38bdf8';
-          mctx.fillText('3D Human Anatomy Studio | ระบบกายวิภาคศาสตร์ 3 มิติ', 30, mergedCanvas.height - 26);
+          mctx.fillText(
+            `3D Human Anatomy Studio (${genderRef.current === 'female' ? 'Female' : 'Male'})`,
+            30,
+            mergedCanvas.height - 26
+          );
 
           const finalUrl = mergedCanvas.toDataURL('image/png');
           if (onCaptureSnapshotReady) onCaptureSnapshotReady(finalUrl);
 
-          // Trigger download
           const link = document.createElement('a');
-          link.download = `Anatomy3D-Snapshot-${Date.now()}.png`;
+          link.download = `Anatomy3D-${genderRef.current}-${Date.now()}.png`;
           link.href = finalUrl;
           link.click();
         };
@@ -437,12 +541,11 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
     if (onCaptureSnapshotReady) onCaptureSnapshotReady(threeDataUrl);
     const link = document.createElement('a');
-    link.download = `Anatomy3D-Snapshot-${Date.now()}.png`;
+    link.download = `Anatomy3D-${genderRef.current}-${Date.now()}.png`;
     link.href = threeDataUrl;
     link.click();
   }, [onCaptureSnapshotReady]);
 
-  // Expose takeSnapshot to window for parent trigger
   useEffect(() => {
     (window as any).__takeAnatomySnapshot = takeSnapshot;
     (window as any).__clearAnatomyDrawing = () => {
@@ -457,29 +560,40 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     };
   }, [takeSnapshot]);
 
+  // Clamp hover tooltip inside container bounds
+  const tooltipX = containerRef.current
+    ? Math.max(110, Math.min(containerRef.current.clientWidth - 110, mousePos.x))
+    : mousePos.x;
+  const tooltipY = Math.max(76, mousePos.y - 12);
+  const progressPct = Math.round((loadProgress.loaded / Math.max(loadProgress.total, 1)) * 100);
+
   return (
     <div
       ref={containerRef}
       className="relative w-full h-full overflow-hidden select-none"
+      onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onClick={handleCanvasClick}
+      onPointerUp={handlePointerUp}
+      onPointerLeave={handlePointerLeave}
     >
       {/* 3D WebGL Canvas */}
       <canvas
         ref={canvasRef}
-        className={`w-full h-full block ${isAnnotating ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`w-full h-full block touch-none ${
+          isAnnotating ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+        }`}
       />
 
       {/* Teacher Paint / Annotation Canvas Overlay */}
       <canvas
         ref={paintCanvasRef}
-        className={`absolute inset-0 z-20 pointer-events-${isAnnotating ? 'auto' : 'none'} ${
-          isAnnotating ? 'cursor-crosshair' : ''
+        className={`absolute inset-0 z-20 touch-none ${
+          isAnnotating ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'
         }`}
-        onMouseDown={handlePaintDown}
-        onMouseMove={handlePaintMove}
-        onMouseUp={handlePaintUp}
-        onMouseLeave={handlePaintUp}
+        onPointerDown={handlePaintDown}
+        onPointerMove={handlePaintMove}
+        onPointerUp={handlePaintUp}
+        onPointerCancel={handlePaintUp}
       />
 
       {/* Laser Pointer Effect */}
@@ -493,20 +607,20 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
         </div>
       )}
 
-      {/* Hover Tooltip Pin */}
+      {/* Hover Tooltip Pin (clamped safely within viewport) */}
       {hoveredPart && !isAnnotating && (
         <div
-          className="absolute z-30 pointer-events-none px-3.5 py-2 rounded-xl bg-slate-900/95 backdrop-blur-md border border-sky-500/40 text-white shadow-2xl -translate-x-1/2 -translate-y-full mb-3 flex items-center gap-2.5 animate-in fade-in zoom-in-95 duration-150"
-          style={{ left: `${mousePos.x}px`, top: `${mousePos.y}px` }}
+          className="absolute z-30 pointer-events-none px-3.5 py-2 rounded-xl bg-slate-900/95 backdrop-blur-md border border-sky-500/40 text-white shadow-2xl -translate-x-1/2 -translate-y-full flex items-center gap-2.5 max-w-[300px]"
+          style={{ left: `${tooltipX}px`, top: `${tooltipY}px` }}
         >
           <span className="w-2.5 h-2.5 rounded-full bg-sky-400 animate-pulse flex-shrink-0" />
-          <div className="text-xs">
-            <span className="font-bold text-white block leading-snug">{hoveredPart.nameTh}</span>
-            <span className="text-[11px] text-sky-300 font-mono font-semibold block">
+          <div className="text-xs min-w-0">
+            <span className="font-bold text-white block leading-snug truncate">{hoveredPart.nameTh}</span>
+            <span className="text-[11px] text-sky-300 font-mono font-semibold block truncate">
               {hoveredPart.specificNameEn || hoveredPart.nameEn}
             </span>
             {hoveredPart.ta2Latin && (
-              <span className="text-[10px] text-amber-300/90 italic font-serif block">
+              <span className="text-[10px] text-amber-300/90 italic font-serif block truncate">
                 TA2: {hoveredPart.ta2Latin}
               </span>
             )}
@@ -514,21 +628,67 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
         </div>
       )}
 
-      {/* 3D Medical GLB Loading Overlay */}
+      {/* 3D Medical GLB Progressive Loading Overlay */}
       {!isLoaded && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-2 rounded-2xl bg-slate-900/95 border border-sky-500/40 text-sky-300 text-xs font-bold flex items-center gap-3 backdrop-blur-md shadow-2xl">
-          <div className="w-4 h-4 rounded-full border-2 border-sky-400 border-t-transparent animate-spin" />
-          <span>
-            กำลังโหลดโมเดลกายวิภาค 3D ความละเอียดสูง ({loadProgress.loaded}/{loadProgress.total})...
-          </span>
+        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-sky-500/40 text-sky-200 text-xs font-bold flex flex-col gap-1.5 min-w-[280px] backdrop-blur-md shadow-2xl">
+          <div className="flex items-center gap-2.5">
+            <div className="w-4 h-4 rounded-full border-2 border-sky-400 border-t-transparent animate-spin flex-shrink-0" />
+            <span className="truncate">
+              กำลังโหลดโมเดล 3D ({loadProgress.loaded}/{loadProgress.total})
+            </span>
+            <span className="ml-auto font-mono text-sky-400">{progressPct}%</span>
+          </div>
+          <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          {loadProgress.label && (
+            <span className="text-[10px] font-normal text-slate-400 truncate">{loadProgress.label}</span>
+          )}
+        </div>
+      )}
+
+      {/* Partial Load Error & Retry Banner */}
+      {isLoaded && failedFiles.length > 0 && (
+        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-2xl bg-amber-950/95 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-3 backdrop-blur-md shadow-xl">
+          <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+          <span>โหลดบางส่วนไม่สำเร็จ ({failedFiles.length} ไฟล์)</span>
+          <button
+            onClick={handleRetryLoad}
+            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            ลองใหม่
+          </button>
+        </div>
+      )}
+
+      {/* WebGL Context Lost Banner */}
+      {contextLost && (
+        <div className="absolute inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-6">
+          <div className="max-w-sm rounded-2xl bg-slate-900 border border-rose-500/40 p-5 text-center space-y-3 shadow-2xl">
+            <AlertTriangle className="w-8 h-8 text-rose-400 mx-auto" />
+            <h3 className="text-sm font-bold text-white">กราฟิก 3D หยุดทำงานชั่วคราว</h3>
+            <p className="text-xs text-slate-400">
+              หน่วยความจำการ์ดจอบนอุปกรณ์ไม่เพียงพอ กรุณากดโหลดหน้าใหม่เพื่อกลับมาใช้งาน
+            </p>
+            <button
+              onClick={() => window.location.reload()}
+              className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs cursor-pointer"
+            >
+              โหลดใหม่
+            </button>
+          </div>
         </div>
       )}
 
       {/* Visual X-Ray Overlay Indicator */}
       {isXray && (
-        <div className="absolute top-4 left-4 z-10 pointer-events-none px-3 py-1 rounded-full bg-cyan-950/80 border border-cyan-400/50 text-cyan-300 text-xs font-bold tracking-wider flex items-center gap-2 backdrop-blur-md shadow-lg">
+        <div className="absolute top-20 right-4 z-10 pointer-events-none px-3 py-1 rounded-full bg-cyan-950/85 border border-cyan-400/50 text-cyan-300 text-xs font-bold tracking-wider flex items-center gap-2 backdrop-blur-md shadow-lg">
           <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-          โหมดเอกซเรย์ (X-RAY ACTIVE)
+          โหมดเอกซเรย์ (X-RAY)
         </div>
       )}
     </div>
