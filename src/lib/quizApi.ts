@@ -18,8 +18,12 @@ const STORAGE_KEY_SETTINGS = 'anatomy3d_local_settings';
 const STORAGE_KEY_SCORES = 'anatomy3d_local_scores';
 const STORAGE_KEY_LOCAL_PIN = 'anatomy3d_local_admin_pin';
 
-// Optional build-time default Web App URL via Vite env
-const ENV_GAS_URL = (import.meta.env.VITE_QUIZ_API_URL as string | undefined) || '';
+export const DEFAULT_GAS_WEBAPP_URL =
+  'https://script.google.com/macros/s/AKfycbx0iApyEfj7yOf8xHay_q4k-LLokzHUXRqNsDBN9bNo0aIbHnKDDY2qYRYtOUznObqBDA/exec';
+
+// Optional build-time override via Vite env, otherwise falls back to the deployed Web App URL
+const ENV_GAS_URL =
+  (import.meta.env.VITE_QUIZ_API_URL as string | undefined) || DEFAULT_GAS_WEBAPP_URL;
 
 export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   quizTitle: 'แบบทดสอบกายวิภาคศาสตร์ 3D',
