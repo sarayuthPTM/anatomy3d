@@ -13,7 +13,8 @@ import {
   Crosshair,
   Trash2,
   Download,
-  Sliders
+  Sliders,
+  Settings
 } from 'lucide-react';
 import { CameraPreset } from '../types/anatomy';
 import { cameraPresets } from '../data/anatomyData';
@@ -32,6 +33,7 @@ interface TeacherToolbarProps {
   isLaserPointer: boolean;
   onToggleLaserPointer: () => void;
   onOpenQuiz: () => void;
+  onOpenAdmin: () => void;
   onResetView: () => void;
 }
 
@@ -49,6 +51,7 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
   isLaserPointer,
   onToggleLaserPointer,
   onOpenQuiz,
+  onOpenAdmin,
   onResetView,
 }) => {
   const [showPresetsMenu, setShowPresetsMenu] = useState(false);
@@ -261,6 +264,16 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
         >
           <HelpCircle className="w-4 h-4 flex-shrink-0" />
           <span>แบบทดสอบ 3D</span>
+        </button>
+
+        {/* Admin Backend Button */}
+        <button
+          onClick={onOpenAdmin}
+          className="p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold bg-[#1E3A8A]/90 hover:bg-blue-700 border border-sky-400/40 text-white flex items-center gap-1.5 transition-all whitespace-nowrap flex-shrink-0 cursor-pointer"
+          title="ระบบหลังบ้านครูผู้สอน (ตั้งข้อสอบ เฉลย เวลาเล่น)"
+        >
+          <Settings className="w-4 h-4 text-[#FBBF24] flex-shrink-0" />
+          <span className="hidden md:inline">หลังบ้าน</span>
         </button>
 
         {/* Fullscreen */}

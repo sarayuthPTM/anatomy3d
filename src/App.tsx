@@ -15,6 +15,7 @@ import { LayerControls } from './components/LayerControls';
 import { InfoCard } from './components/InfoCard';
 import { TeacherToolbar } from './components/TeacherToolbar';
 import { QuizModal } from './components/QuizModal';
+import { AdminModal } from './components/AdminModal';
 import { SearchBar } from './components/SearchBar';
 import { initialSystemLayers, cameraPresets, anatomicalParts } from './data/anatomyData';
 import { AnatomicalPart, CameraPreset, Gender, SystemLayerMap } from './types/anatomy';
@@ -31,6 +32,7 @@ export const App: React.FC = () => {
   // Panels
   const [isLayerPanelOpen, setIsLayerPanelOpen] = useState(true);
   const [isQuizOpen, setIsQuizOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
 
   // Teacher tools
@@ -251,14 +253,23 @@ export const App: React.FC = () => {
           if (isAnnotating) setIsAnnotating(false);
         }}
         onOpenQuiz={() => setIsQuizOpen(true)}
+        onOpenAdmin={() => setIsAdminOpen(true)}
         onResetView={handleResetAll}
       />
 
-      {/* Interactive Quiz Modal */}
+      {/* Interactive Timed Quiz Modal */}
       <QuizModal
         isOpen={isQuizOpen}
         onClose={() => setIsQuizOpen(false)}
         onInspectOrgan={handleFocusPart}
+        onOpenAdmin={() => setIsAdminOpen(true)}
+        currentGender={gender}
+      />
+
+      {/* Teacher Admin Backend Modal (Google Sheets Database) */}
+      <AdminModal
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
       />
 
       {/* Help / Guide Modal */}

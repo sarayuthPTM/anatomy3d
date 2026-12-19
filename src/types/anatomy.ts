@@ -1,4 +1,4 @@
-export type BodySystem = 
+export type BodySystem =
   | 'skeletal'      // ระบบโครงกระดูก
   | 'internal'      // ระบบอวัยวะภายใน
   | 'muscular'      // ระบบกล้ามเนื้อ
@@ -12,15 +12,15 @@ export interface AnatomicalPart {
   id: string;
   nameTh: string;
   nameEn: string;
-  specificNameEn?: string; // ชื่อโครงสร้างย่อยเฉพาะจุดจาก Z-Anatomy / NIH HRA (เช่น Left Ovary, Superior lobe of right lung)
+  specificNameEn?: string; // ชื่อโครงสร้างย่อยเฉพาะจุดจาก Z-Anatomy / NIH HRA
   ta2Latin?: string;       // ชื่อภาษาละตินทางการแพทย์ตามมาตรฐาน Terminologia Anatomica (TA2)
   hierarchyPath?: string[]; // ลำดับชั้นทางกายวิภาคศาสตร์
   system: BodySystem;
   subsystem?: string;
-  gender?: Gender; // หากระบุ จะเป็นอวัยวะจำเพาะเพศชายหรือเพศหญิง
+  gender?: Gender;
   categoryTh: string;
   categoryEn: string;
-  position: [number, number, number]; // Center position [x, y, z] in 3D world
+  position: [number, number, number];
   cameraTarget?: [number, number, number];
   cameraDistance?: number;
   descriptionTh: string;
@@ -59,4 +59,74 @@ export interface QuizQuestion {
   optionsTh: { id: string; label: string }[];
   explanationTh: string;
   funFactTh?: string;
+}
+
+// =========================================================================
+// Google Sheets / Apps Script Backend Quiz & Admin Types
+// =========================================================================
+export type CorrectOptionKey = 'A' | 'B' | 'C' | 'D';
+export type QuizDifficulty = 'easy' | 'medium' | 'hard';
+export type QuizGenderScope = 'both' | 'male' | 'female';
+export type QuizTimerMode = 'per_question' | 'total' | 'none';
+
+export interface ManagedQuizQuestion {
+  id: string;
+  questionTh: string;
+  optionA: string;
+  optionB: string;
+  optionC: string;
+  optionD: string;
+  correctOption: CorrectOptionKey;
+  targetOrganId: string;
+  gender: QuizGenderScope;
+  difficulty: QuizDifficulty;
+  timeLimitSec: number; // 0 = ใช้ค่าเวลารวมจาก Settings
+  explanationTh: string;
+  funFactTh: string;
+  active: boolean;
+  order: number;
+  updatedAt?: string;
+}
+
+export interface QuizSettings {
+  quizTitle: string;
+  welcomeMessage: string;
+  timerMode: QuizTimerMode;
+  timePerQuestionSec: number;
+  totalTimeSec: number;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  requireStudentInfo: boolean;
+  showExplanation: boolean;
+  questionLimit: number; // 0 = ใช้ทุกข้อที่เปิดใช้งาน
+  passPercentage: number;
+  isQuizOpen: boolean;
+}
+
+export interface QuizScoreRecord {
+  id: string;
+  timestamp: string;
+  studentName: string;
+  studentClass: string;
+  studentNo: string;
+  score: number;
+  total: number;
+  percentage: number;
+  passed: boolean;
+  timeUsedSec: number;
+  timerMode: QuizTimerMode | string;
+  genderView: Gender | string;
+}
+
+export interface QuizAnswerDetail {
+  questionId: string;
+  selectedKey: CorrectOptionKey | 'TIMEOUT';
+  correctKey: CorrectOptionKey;
+  isCorrect: boolean;
+}
+
+export interface QuizBundle {
+  settings: QuizSettings;
+  questions: ManagedQuizQuestion[];
+  source: 'sheets' | 'local';
 }
