@@ -18,8 +18,11 @@ const STORAGE_KEY_SETTINGS = 'anatomy3d_local_settings';
 const STORAGE_KEY_SCORES = 'anatomy3d_local_scores';
 const STORAGE_KEY_LOCAL_PIN = 'anatomy3d_local_admin_pin';
 
-export const DEFAULT_GAS_WEBAPP_URL =
+const OLD_BROKEN_GAS_URL =
   'https://script.google.com/macros/s/AKfycbx0iApyEfj7yOf8xHay_q4k-LLokzHUXRqNsDBN9bNo0aIbHnKDDY2qYRYtOUznObqBDA/exec';
+
+export const DEFAULT_GAS_WEBAPP_URL =
+  'https://script.google.com/macros/s/AKfycbxYOrJrkShb6GADA7ZQ4ABLUFx9mzNivoYZSrjBUelnLvCZF6zeGUK-iyAnBBHmg7iIMw/exec';
 
 // Optional build-time override via Vite env, otherwise falls back to the deployed Web App URL
 const ENV_GAS_URL =
@@ -112,7 +115,13 @@ export function getDefaultSeedQuestions(): ManagedQuizQuestion[] {
 
 export function getGasWebAppUrl(): string {
   try {
-    return (localStorage.getItem(STORAGE_KEY_URL) || ENV_GAS_URL || '').trim();
+    const saved = (localStorage.getItem(STORAGE_KEY_URL) || '').trim();
+    // Auto-upgrade browsers that cached the old 403 deployment URL
+    if (saved === OLD_BROKEN_GAS_URL) {
+      localStorage.setItem(STORAGE_KEY_URL, DEFAULT_GAS_WEBAPP_URL);
+      return DEFAULT_GAS_WEBAPP_URL;
+    }
+    return (saved || ENV_GAS_URL || '').trim();
   } catch {
     return ENV_GAS_URL.trim();
   }
@@ -200,13 +209,23 @@ function setLocalPin(pin: string): void {
   }
 }
 
-async function fetchJsonWithTimeout(url: string, init?: RequestInit, timeoutMs = 12000) {
+async function fetchJsonWithTimeout(url: string, init?: RequestInit, timeoutMs = 25000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { ...init, signal: controller.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error('เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ กรุณาตรวจสอบสิทธิ์ Deploy (Anyone)');
+    }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('การเชื่อมต่อหมดเวลา (Google Sheets ตอบสนองช้า กรุณาลองใหม่อีกครั้ง)');
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -231,7 +250,7 @@ export async function pingGasConnection(url: string): Promise<{
     if (!cleaned.startsWith('https://script.google.com/')) {
       return { ok: false, error: 'URL ต้องขึ้นต้นด้วย https://script.google.com/macros/s/.../exec' };
     }
-    const data = await fetchJsonWithTimeout(`${cleaned}?action=ping`, undefined, 10000);
+    const data = await fetchJsonWithTimeout(`${cleaned}?action=ping`, undefined, 20000);
     if (!data?.ok) {
       return { ok: false, error: data?.error || 'ไม่สามารถเชื่อมต่อกับ Apps Script ได้' };
     }
@@ -251,7 +270,7 @@ export async function fetchQuizBundle(): Promise<QuizBundle> {
   const url = getGasWebAppUrl();
   if (url) {
     try {
-      const data = await fetchJsonWithTimeout(`${url}?action=getQuizData`, undefined, 10000);
+      const data = await fetchJsonWithTimeout(`${url}?action=getQuizData`, undefined, 20000);
       if (data?.ok && Array.isArray(data.questions)) {
         const settings: QuizSettings = { ...DEFAULT_QUIZ_SETTINGS, ...(data.settings || {}) };
         writeLocalSettings(settings);

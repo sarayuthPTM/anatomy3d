@@ -302,7 +302,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
       });
       setSource('sheets');
       if (isAuthed) {
-        handleRefresh();
+        await handleRefresh();
       }
     } else {
       setPingResult({ ok: false, text: res.error || 'เชื่อมต่อไม่สำเร็จ' });

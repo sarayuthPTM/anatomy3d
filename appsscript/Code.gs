@@ -267,8 +267,8 @@ function jsonResponse(payload) {
   );
 }
 
-function readSettingsRaw(ss) {
-  const sheet = ensureSheet(ss, SHEET_SETTINGS, SETTINGS_HEADERS);
+function readSettingsRaw(ss, cachedSheet) {
+  const sheet = cachedSheet || ensureSheet(ss, SHEET_SETTINGS, SETTINGS_HEADERS);
   const rows = sheet.getDataRange().getValues();
   const map = {};
   for (let i = 1; i < rows.length; i++) {
@@ -288,8 +288,7 @@ function toBool(v, fallback) {
   return fallback;
 }
 
-function getPublicSettings(ss) {
-  const raw = readSettingsRaw(ss);
+function buildPublicSettings(raw) {
   return {
     quizTitle: String(raw.quizTitle || 'แบบทดสอบกายวิภาคศาสตร์ 3D'),
     welcomeMessage: String(
@@ -308,8 +307,12 @@ function getPublicSettings(ss) {
   };
 }
 
-function verifyPin(ss, pin) {
-  const raw = readSettingsRaw(ss);
+function getPublicSettings(ss, rawOverride) {
+  return buildPublicSettings(rawOverride || readSettingsRaw(ss));
+}
+
+function verifyPin(ss, pin, rawOverride) {
+  const raw = rawOverride || readSettingsRaw(ss);
   const expected = String(raw.adminPin || '1234').trim();
   return String(pin || '').trim() === expected;
 }
@@ -374,25 +377,44 @@ function readScores(ss) {
   return list;
 }
 
-function upsertSetting(ss, key, value) {
+function upsertSettingsBatch(ss, updates) {
   const sheet = ensureSheet(ss, SHEET_SETTINGS, SETTINGS_HEADERS);
   const rows = sheet.getDataRange().getValues();
+  const rowIndexByKey = {};
   for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).trim() === key) {
-      sheet.getRange(i + 1, 2).setValue(String(value));
-      return;
-    }
+    const k = String(rows[i][0] || '').trim();
+    if (k) rowIndexByKey[k] = i; // 0-based index into rows
   }
-  sheet.appendRow([key, String(value), '']);
+  const toAppend = [];
+  Object.keys(updates).forEach(function (key) {
+    const val = String(updates[key]);
+    if (rowIndexByKey[key] !== undefined) {
+      rows[rowIndexByKey[key]][1] = val;
+    } else {
+      toAppend.push([key, val, '']);
+    }
+  });
+  if (rows.length > 1) {
+    sheet.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+  }
+  if (toAppend.length > 0) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, 3).setValues(toAppend);
+  }
+  const merged = {};
+  for (let i = 1; i < rows.length; i++) {
+    const k = String(rows[i][0] || '').trim();
+    if (k) merged[k] = rows[i][1];
+  }
+  toAppend.forEach(function (r) {
+    merged[r[0]] = r[1];
+  });
+  return merged;
 }
 
 function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) || 'getQuizData';
     const ss = getSpreadsheet();
-    ensureSheet(ss, SHEET_QUESTIONS, QUESTION_HEADERS);
-    ensureSheet(ss, SHEET_SETTINGS, SETTINGS_HEADERS);
-    ensureSheet(ss, SHEET_SCORES, SCORE_HEADERS);
 
     if (action === 'ping') {
       return jsonResponse({ ok: true, status: 'connected', sheetName: ss.getName(), timestamp: new Date().toISOString() });
@@ -408,12 +430,13 @@ function doGet(e) {
 
     if (action === 'getAdminData') {
       const pin = e && e.parameter && e.parameter.pin;
-      if (!verifyPin(ss, pin)) {
+      const rawSettings = readSettingsRaw(ss);
+      if (!verifyPin(ss, pin, rawSettings)) {
         return jsonResponse({ ok: false, error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' });
       }
       return jsonResponse({
         ok: true,
-        settings: getPublicSettings(ss),
+        settings: getPublicSettings(ss, rawSettings),
         questions: readQuestions(ss, true),
         scores: readScores(ss),
         sheetUrl: ss.getUrl(),
@@ -432,7 +455,9 @@ function doGet(e) {
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  if (!lock.tryLock(10000)) {
+    return jsonResponse({ ok: false, error: 'ระบบกำลังบันทึกข้อมูลจากผู้ใช้อื่น กรุณาลองอีกครั้งในอีกสักครู่' });
+  }
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const action = body.action || '';
@@ -461,15 +486,16 @@ function doPost(e) {
       return jsonResponse({ ok: true, id: id });
     }
 
-    // All actions below require Admin PIN
-    if (!verifyPin(ss, body.pin)) {
+    // Read Settings ONCE per admin request (saves ~1.5s latency!)
+    const rawSettings = readSettingsRaw(ss);
+    if (!verifyPin(ss, body.pin, rawSettings)) {
       return jsonResponse({ ok: false, error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' });
     }
 
     if (action === 'verifyPin') {
       return jsonResponse({
         ok: true,
-        settings: getPublicSettings(ss),
+        settings: getPublicSettings(ss, rawSettings),
         questions: readQuestions(ss, true),
         scores: readScores(ss),
         sheetUrl: ss.getUrl(),
@@ -561,15 +587,17 @@ function doPost(e) {
         'passPercentage',
         'isQuizOpen',
       ];
+      const updates = {};
       allowedKeys.forEach(function (k) {
         if (s[k] !== undefined) {
-          upsertSetting(ss, k, s[k]);
+          updates[k] = s[k];
         }
       });
       if (body.newAdminPin && String(body.newAdminPin).trim().length >= 4) {
-        upsertSetting(ss, 'adminPin', String(body.newAdminPin).trim());
+        updates.adminPin = String(body.newAdminPin).trim();
       }
-      return jsonResponse({ ok: true, settings: getPublicSettings(ss) });
+      const nextRaw = upsertSettingsBatch(ss, updates);
+      return jsonResponse({ ok: true, settings: getPublicSettings(ss, nextRaw) });
     }
 
     if (action === 'clearScores') {
