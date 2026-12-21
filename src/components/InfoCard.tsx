@@ -62,8 +62,8 @@ export const InfoCard: React.FC<InfoCardProps> = ({ part, onClose, onFocus }) =>
   };
 
   return (
-    <div className="fixed top-20 right-4 z-40 w-96 max-w-[calc(100vw-2rem)] transition-all duration-300 ease-in-out animate-in slide-in-from-right-8">
-      <div className="glass-panel rounded-2xl overflow-hidden shadow-2xl border border-sky-500/30 text-slate-100 flex flex-col max-h-[calc(100vh-120px)]">
+    <div className="fixed top-[6.85rem] sm:top-20 right-3 sm:right-4 z-50 sm:z-40 w-[min(24rem,calc(100vw-1.5rem))] transition-all duration-300 ease-in-out animate-in slide-in-from-right-8">
+      <div className="glass-panel rounded-2xl overflow-hidden shadow-2xl border border-sky-500/30 text-slate-100 flex flex-col max-h-[calc(100dvh-12.5rem-env(safe-area-inset-bottom))] sm:max-h-[calc(100vh-11.5rem)]">
         {/* Header */}
         <div className="p-4 bg-gradient-to-r from-slate-900 via-slate-850 to-sky-950 border-b border-slate-700/60 flex items-start justify-between relative">
           <div className="space-y-1 pr-6">

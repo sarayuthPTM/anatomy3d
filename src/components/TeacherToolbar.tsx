@@ -86,7 +86,7 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
   ];
 
   return (
-    <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2 max-w-[95vw]">
+    <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-5 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2 w-[calc(100vw-1rem)] sm:w-auto max-w-[96vw]">
       {/* Floating Exploded View Slider Popup */}
       {showExplodeSlider && (
         <div className="glass-panel px-4 py-2.5 rounded-2xl shadow-2xl border border-sky-500/40 text-white flex items-center gap-3 animate-in fade-in zoom-in-95 duration-150">
@@ -137,7 +137,7 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
       )}
 
       {/* Main Teacher Toolbar Bar */}
-      <div className="glass-panel px-2.5 sm:px-3 py-2 rounded-2xl shadow-2xl border border-slate-700/80 flex items-center gap-1.5 sm:gap-2 text-white overflow-x-auto max-w-full">
+      <div className="glass-panel px-2 sm:px-3 py-1.5 sm:py-2 rounded-2xl shadow-2xl border border-slate-700/80 flex items-center gap-1 sm:gap-2 text-white overflow-x-auto max-w-full">
         {/* Camera Views Preset Trigger */}
         <button
           onClick={() => {

@@ -194,37 +194,51 @@ export const LayerControls: React.FC<LayerControlsProps> = ({
 
   return (
     <div
-      className={`fixed top-20 left-4 z-40 transition-all duration-300 ease-in-out ${
-        isOpen ? 'w-80' : 'w-12'
+      className={`fixed top-[6.85rem] sm:top-20 left-3 sm:left-4 transition-all duration-300 ease-in-out ${
+        isOpen
+          ? 'z-50 md:z-40 w-[min(20rem,calc(100vw-1.5rem))] bottom-[calc(4.9rem+env(safe-area-inset-bottom))] md:bottom-auto flex flex-col'
+          : 'z-30 w-12'
       }`}
     >
-      <div className="glass-panel rounded-2xl overflow-hidden shadow-2xl border border-slate-700/60 text-slate-100">
+      <div
+        className={`glass-panel rounded-2xl overflow-hidden shadow-2xl border border-slate-700/60 text-slate-100 ${
+          isOpen ? 'flex flex-col max-h-full md:max-h-[calc(100vh-11.5rem)]' : ''
+        }`}
+      >
         {/* Header Toggle */}
         <div
           onClick={onToggleOpen}
-          className="flex items-center justify-between p-3.5 bg-slate-900/80 cursor-pointer hover:bg-slate-800/80 transition-colors border-b border-slate-700/50"
+          className="flex items-center justify-between p-3 sm:p-3.5 bg-slate-900/90 cursor-pointer hover:bg-slate-800/90 transition-colors border-b border-slate-700/50 flex-shrink-0"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="p-1.5 rounded-lg bg-sky-500/20 text-sky-400">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="p-1.5 rounded-lg bg-sky-500/20 text-sky-400 flex-shrink-0">
               <Layers className="w-5 h-5" />
             </span>
             {isOpen && (
-              <div>
-                <h3 className="font-bold text-sm tracking-wide text-white">ระบบร่างกาย (Zygote Layers)</h3>
-                <p className="text-[11px] text-slate-400">ปรับความลึกและลอกชั้นอวัยวะ</p>
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm tracking-wide text-white truncate">ระบบร่างกาย (Layers)</h3>
+                <p className="text-[11px] text-slate-400 truncate">ปรับความลึกและลอกชั้นอวัยวะ</p>
               </div>
             )}
           </div>
           {isOpen && (
-            <span className="text-xs bg-slate-800 text-sky-300 px-2 py-0.5 rounded-md font-mono border border-slate-700">
-              6 ระบบ
-            </span>
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              <span className="text-[11px] bg-slate-800 text-sky-300 px-2 py-0.5 rounded-md font-mono border border-slate-700 whitespace-nowrap">
+                6 ระบบ
+              </span>
+              <span
+                className="md:hidden w-7 h-7 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center text-xs font-bold border border-slate-700"
+                aria-label="ปิดแผง"
+              >
+                ✕
+              </span>
+            </div>
           )}
         </div>
 
-        {/* Content Body */}
+        {/* Content Body (strictly bounded ABOVE the bottom toolbar!) */}
         {isOpen && (
-          <div className="p-3.5 space-y-3.5 max-h-[calc(100vh-170px)] overflow-y-auto">
+          <div className="p-3.5 pb-6 space-y-3.5 flex-1 min-h-0 overflow-y-auto overscroll-contain">
             {/* Zygote Body Gender Selector (Male / Female) */}
             <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-2">
               <div className="flex items-center justify-between gap-2">

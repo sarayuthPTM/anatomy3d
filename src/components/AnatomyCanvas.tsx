@@ -676,7 +676,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
       {/* 3D Medical GLB Progressive Loading Overlay */}
       {!isLoaded && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-sky-500/40 text-sky-200 text-xs font-bold flex flex-col gap-1.5 min-w-[280px] backdrop-blur-md shadow-2xl">
+        <div className="absolute top-[6.85rem] sm:top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-sky-500/40 text-sky-200 text-xs font-bold flex flex-col gap-1.5 min-w-[260px] max-w-[calc(100vw-2rem)] backdrop-blur-md shadow-2xl">
           <div className="flex items-center gap-2.5">
             <div className="w-4 h-4 rounded-full border-2 border-sky-400 border-t-transparent animate-spin flex-shrink-0" />
             <span className="truncate">
@@ -698,7 +698,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
       {/* Partial Load Error & Retry Banner */}
       {isLoaded && failedFiles.length > 0 && (
-        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-2xl bg-amber-950/95 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-3 backdrop-blur-md shadow-xl">
+        <div className="absolute top-[6.85rem] sm:top-20 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-2xl bg-amber-950/95 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-3 backdrop-blur-md shadow-xl">
           <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
           <span>โหลดบางส่วนไม่สำเร็จ ({failedFiles.length} ไฟล์)</span>
           <button

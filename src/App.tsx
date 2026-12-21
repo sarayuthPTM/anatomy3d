@@ -29,8 +29,10 @@ export const App: React.FC = () => {
   const [autoRotate, setAutoRotate] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset | null>(null);
 
-  // Panels
-  const [isLayerPanelOpen, setIsLayerPanelOpen] = useState(true);
+  // Panels (start collapsed on phones so the 3D body is completely unobstructed!)
+  const [isLayerPanelOpen, setIsLayerPanelOpen] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth >= 768 : true)
+  );
   const [isQuizOpen, setIsQuizOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
@@ -63,6 +65,9 @@ export const App: React.FC = () => {
       });
     }
     setSelectedPart(part);
+    if (part && typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsLayerPanelOpen(false);
+    }
   };
 
   const handleFocusPart = (part: AnatomicalPart) => {
@@ -70,6 +75,9 @@ export const App: React.FC = () => {
       setGender(part.gender);
     }
     setSelectedPart(part);
+    if (part && typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsLayerPanelOpen(false);
+    }
   };
 
   const handleChangeGender = (newGender: Gender) => {
@@ -121,12 +129,12 @@ export const App: React.FC = () => {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
-      {/* Top Navigation Bar */}
-      <header className="absolute top-0 left-0 right-0 z-40 px-3 sm:px-4 py-2.5 sm:py-3 bg-gradient-to-b from-slate-950/95 via-slate-950/80 to-transparent flex items-center justify-between gap-2 pointer-events-none">
+      {/* Top Navigation Bar — clean 2-row layout on phones, single-row on tablet/desktop */}
+      <header className="absolute top-0 left-0 right-0 z-40 px-3 sm:px-4 pt-2.5 sm:py-3 pb-2 bg-gradient-to-b from-slate-950/95 via-slate-950/85 to-transparent flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pointer-events-none">
         {/* Brand / Logo */}
-        <div className="flex items-center gap-2.5 pointer-events-auto flex-shrink-0 min-w-0">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/25 border border-sky-400/30 flex-shrink-0">
-            <Activity className="w-5 h-5 sm:w-6 sm:h-6 animate-pulse" />
+        <div className="flex items-center gap-2 sm:gap-2.5 pointer-events-auto flex-shrink-0 min-w-0 order-1">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/25 border border-sky-400/30 flex-shrink-0">
+            <Activity className="w-4 h-4 sm:w-6 sm:h-6 animate-pulse" />
           </div>
           <div className="min-w-0">
             <h1 className="text-sm sm:text-lg font-black tracking-tight text-white flex items-center gap-1.5 whitespace-nowrap">
@@ -142,13 +150,13 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Center: Search Bar */}
-        <div className="pointer-events-auto flex-1 max-w-xs md:max-w-sm min-w-0">
+        {/* Center: Search Bar (full-width second row on mobile!) */}
+        <div className="pointer-events-auto w-full sm:w-auto sm:flex-1 sm:max-w-xs md:max-w-sm min-w-0 order-3 sm:order-2">
           <SearchBar onSelectPart={handleSelectPart} />
         </div>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto flex-shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto flex-shrink-0 order-2 sm:order-3">
           {/* Quick Gender Switcher in Header */}
           <div className="flex items-center p-1 rounded-xl bg-slate-900/90 border border-slate-700/80">
             <button
