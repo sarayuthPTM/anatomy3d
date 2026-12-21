@@ -24,6 +24,8 @@ export interface AnatomyModelSystem {
   clickableObjects: THREE.Object3D[];
   getVisibleClickableObjects: (layers: SystemLayerMap, gender: Gender) => THREE.Object3D[];
   partObjectsMap: Map<string, THREE.Object3D>;
+  getOrganFocusTarget: (meshFile: string, nodeName: string) => { target: [number, number, number]; distance: number } | null;
+  setHighlightedSubOrgan: (meshFile: string | null, nodeName: string | null) => void;
   updateMaterials: (layers: SystemLayerMap, isXray: boolean, selectedPartId: string | null) => void;
   updateExplode: (progress: number) => void;
   setGender: (gender: Gender) => void;
@@ -176,7 +178,10 @@ function classifyMedicalMaterialStyle(
     }
     return { subKind: 'lymph', color: '#7aa674', roughness: 0.42, metalness: 0.02, envMapIntensity: 0.45, polygonOffset: false };
   }
-  if (partId === 'intestines') {
+  if (partId === 'intestines' || partId === 'appendix') {
+    if (partId === 'appendix') {
+      return { subKind: 'appendix', color: '#cf7c66', roughness: 0.34, metalness: 0.02, envMapIntensity: 0.52, polygonOffset: false };
+    }
     if (/\b(colon|caecum|appendix|rectum|anal|taenia)\b/i.test(label)) {
       return { subKind: 'colon', color: '#b9755a', roughness: 0.38, metalness: 0.02, envMapIntensity: 0.48, polygonOffset: false };
     }
@@ -334,6 +339,13 @@ function classifyOrganToPart(
 
   // 2. Z-ANATOMY FULL BODY DATASET
   if (mf === 'skeletal_male.glb') {
+    if (/\bpatella\b/i.test(label)) {
+      return {
+        partId: 'patella',
+        targetSystem: 'skeletal',
+        explodeDir: new THREE.Vector3(sideX * 0.45, -0.15, 0.45),
+      };
+    }
     if (/\b(hip bone|sacrum|coccyx)\b/i.test(label)) {
       return {
         partId: 'pelvis',
@@ -457,7 +469,14 @@ function classifyOrganToPart(
         explodeDir: new THREE.Vector3(0.08, 0, 0.36),
       };
     }
-    if (/\b(duodenum|jejunum|ileum|colon|appendix|caecum|rectum|taenia)\b/i.test(label)) {
+    if (/\bvermiform appendix\b|\bappendix\b/i.test(label)) {
+      return {
+        partId: 'appendix',
+        targetSystem: 'internal',
+        explodeDir: new THREE.Vector3(-0.22, -0.06, 0.52),
+      };
+    }
+    if (/\b(duodenum|jejunum|ileum|colon|caecum|rectum|taenia)\b/i.test(label)) {
       return {
         partId: 'intestines',
         targetSystem: 'internal',
@@ -672,12 +691,18 @@ export function buildAnatomyScene(
     nervous: [],
   };
   const partObjectsMap = new Map<string, THREE.Object3D>();
+  const nodeMeshesMap = new Map<string, THREE.Mesh[]>();
   const explodeDataMap = new Map<THREE.Object3D, { basePos: THREE.Vector3; offset: THREE.Vector3 }>();
   const heartMeshes: { mesh: THREE.Mesh; baseScale: THREE.Vector3 }[] = [];
   const loadedFilesSet = new Set<string>();
   const inFlightFilesSet = new Set<string>();
   const failedFilesSet = new Set<string>();
   const materialPool = new Map<string, THREE.MeshStandardMaterial>();
+  let focusedHighlight: {
+    meshes: THREE.Mesh[];
+    origMats: (THREE.Material | THREE.Material[])[];
+    highlightMat: THREE.MeshStandardMaterial;
+  } | null = null;
   let activeLoadTotal = MODEL_FILES.filter((s) => s.loadGroup === 'core').length;
   let activeLoadCompleted = 0;
 
@@ -704,9 +729,15 @@ export function buildAnatomyScene(
       system,
       gender: partGender,
       rawLabel: organ.name_en,
+      meshFile: organ.mesh_file,
+      nodeName: organ.node,
       manifestOrgan: organ,
       isAnatomyPart: true,
     };
+    const nodeKey = `${organ.mesh_file}|${organ.node}`;
+    const existingList = nodeMeshesMap.get(nodeKey);
+    if (existingList) existingList.push(mesh);
+    else nodeMeshesMap.set(nodeKey, [mesh]);
     clickableObjects.push(mesh);
     clickableBySystem[system].push(mesh);
     if (!partObjectsMap.has(partId)) {
@@ -1089,6 +1120,65 @@ export function buildAnatomyScene(
     return out;
   }
 
+  function clearSubOrganHighlight() {
+    if (!focusedHighlight) return;
+    const { meshes, origMats, highlightMat } = focusedHighlight;
+    for (let i = 0; i < meshes.length; i++) {
+      meshes[i].material = origMats[i];
+    }
+    highlightMat.dispose();
+    focusedHighlight = null;
+  }
+
+  function setHighlightedSubOrgan(meshFile: string | null, nodeName: string | null) {
+    clearSubOrganHighlight();
+    if (!meshFile || !nodeName) return;
+    const meshes = nodeMeshesMap.get(`${meshFile}|${nodeName}`);
+    if (!meshes || meshes.length === 0) return;
+
+    const highlightMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#22d3ee'),
+      emissive: new THREE.Color('#00f5d4'),
+      emissiveIntensity: 0.72,
+      roughness: 0.25,
+      metalness: 0.05,
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+    });
+    const origMats = meshes.map((m) => m.material);
+    for (const m of meshes) {
+      m.material = highlightMat;
+      m.visible = true;
+    }
+    focusedHighlight = { meshes, origMats, highlightMat };
+  }
+
+  function getOrganFocusTarget(
+    meshFile: string,
+    nodeName: string
+  ): { target: [number, number, number]; distance: number } | null {
+    const meshes = nodeMeshesMap.get(`${meshFile}|${nodeName}`);
+    if (!meshes || meshes.length === 0) return null;
+    anatomyRoot.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    for (const m of meshes) {
+      box.expandByObject(m);
+    }
+    if (box.isEmpty()) return null;
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.08);
+    const distance = Math.max(0.65, Math.min(3.2, maxDim * 4.0));
+    return {
+      target: [center.x, center.y, center.z],
+      distance,
+    };
+  }
+
   function updateMaterials(
     layers: SystemLayerMap,
     isXray: boolean,
@@ -1255,6 +1345,7 @@ export function buildAnatomyScene(
 
   function dispose() {
     disposed = true;
+    clearSubOrganHighlight();
     // Free all geometries & materials cleanly to prevent GPU/RAM leaks
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
@@ -1284,6 +1375,8 @@ export function buildAnatomyScene(
     clickableObjects,
     getVisibleClickableObjects,
     partObjectsMap,
+    getOrganFocusTarget,
+    setHighlightedSubOrgan,
     updateMaterials,
     updateExplode,
     setGender: applyGenderDimorphism,

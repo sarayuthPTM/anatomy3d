@@ -531,6 +531,62 @@ export const anatomicalParts: AnatomicalPart[] = [
     relatedOrganIds: ['pelvis'],
   },
 
+  // 15.1 ไส้ติ่ง (Vermiform Appendix)
+  {
+    id: 'appendix',
+    nameTh: 'ไส้ติ่ง',
+    nameEn: 'Vermiform Appendix',
+    ta2Latin: 'Appendix vermiformis',
+    system: 'internal',
+    categoryTh: 'ระบบทางเดินอาหาร / ภูมิคุ้มกัน',
+    categoryEn: 'Digestive & Lymphoid System',
+    position: [-0.22, 0.25, 0.14],
+    cameraTarget: [-0.22, 0.25, 0.14],
+    cameraDistance: 0.9,
+    descriptionTh: 'ไส้ติ่ง (Vermiform Appendix) เป็นท่อปลายตันขนาดเล็กยาวประมาณ 6–10 เซนติเมตร ยื่นออกมาจากลำไส้ใหญ่ส่วนต้น (Cecum) บริเวณท้องน้อยด้านขวา (Right Iliac Fossa) ภายในผนังอุดมไปด้วยเนื้อเยื่อน้ำเหลือง (GALT)',
+    descriptionEn: 'A narrow, blind-ended muscular tube attached to the posteromedial wall of the cecum in the right iliac fossa, rich in gut-associated lymphoid tissue (GALT).',
+    functionsTh: [
+      'เป็นแหล่งสะสมจุลินทรีย์ดีประจำลำไส้ (Safe House for Gut Microbiome) ช่วยฟื้นฟูสมดุลหลังท้องเสียรุนแรง',
+      'มีเนื้อเยื่อน้ำเหลืองช่วยสร้างภูมิคุ้มกัน (IgA) และตรวจจับเชื้อโรคในทางเดินอาหาร',
+    ],
+    functionsEn: [
+      'Acts as a microbial reservoir helping repopulate beneficial gut bacteria after infections',
+      'Contains dense lymphoid follicles supporting mucosal immunity',
+    ],
+    clinicalSignificanceTh: 'ไส้ติ่งอักเสบเฉียบพลัน (Acute Appendicitis) มักปวดเริ่มรอบสะดือแล้วเลื่อนมาปวดท้องน้อยขวา (จุด McBurney\'s Point) หากแตกอาจเกิดเยื่อบุช่องท้องอักเสบ (Peritonitis) ต้องผ่าตัดเร่งด่วน',
+    funFactTh: 'ตำแหน่งปลายไส้ติ่งของแต่ละคนสามารถชี้ได้หลายทิศทาง โดยทิศที่พบบ่อยที่สุดคือชี้ไปด้านหลังลำไส้ใหญ่ (Retrocecal) ถึง ~65%!',
+    relatedOrganIds: ['intestines', 'stomach', 'spleen'],
+  },
+
+  // 15.2 กระดูกสะบ้าหัวเข่า (Patella)
+  {
+    id: 'patella',
+    nameTh: 'กระดูกสะบ้าหัวเข่า',
+    nameEn: 'Patella (Kneecap)',
+    ta2Latin: 'Patella',
+    system: 'skeletal',
+    categoryTh: 'ระบบโครงกระดูกรยางค์',
+    categoryEn: 'Appendicular Skeleton (Sesamoid Bone)',
+    position: [0.24, -1.21, 0.03],
+    cameraTarget: [0.24, -1.21, 0.03],
+    cameraDistance: 0.9,
+    descriptionTh: 'กระดูกสะบ้า (Patella) เป็นกระดูกในเอ็น (Sesamoid Bone) ที่ใหญ่ที่สุดในร่างกาย มีรูปร่างสามเหลี่ยมมุมมนอยู่ด้านหน้าข้อเข่า ฝังตัวอยู่ภายในเอ็นกล้ามเนื้อต้นขาด้านหน้า (Quadriceps Tendon) ทำหน้าที่เชื่อมกับกระดูกต้นขา (Femur)',
+    descriptionEn: 'The largest sesamoid bone in the human body, embedded within the quadriceps tendon anterior to the knee joint, articulating with the femoral trochlea.',
+    functionsTh: [
+      'เพิ่มแขนคาน (Lever Arm) และเพิ่มแรงเหยียดเข่าของกล้ามเนื้อต้นขาด้านหน้า (Quadriceps) ได้ถึง ~30–50%',
+      'ปกป้องผิวข้อต่อหัวเข่าด้านหน้าจากแรงกระแทกโดยตรง',
+      'ช่วยลดแรงเสียดทานระหว่างเอ็นกล้ามเนื้อกับกระดูกต้นขาขณะงอและเหยียดเข่า',
+    ],
+    functionsEn: [
+      'Increases the mechanical lever arm of the quadriceps muscle for efficient knee extension',
+      'Shields the anterior articular surface of the knee joint from trauma',
+      'Reduces friction on the quadriceps tendon across the femoral groove',
+    ],
+    clinicalSignificanceTh: 'กระดูกสะบ้าหลุด (Patellar Dislocation), กระดูกอ่อนผิวสะบ้าสึก (Chondromalacia Patellae), โรคปวดเข่าด้านหน้าในนักวิ่ง และกระดูกสะบ้าแตกจากการล้มกระแทกเข่าโดยตรง',
+    funFactTh: 'ทารกแรกเกิดจะยังไม่มีกระดูกสะบ้าที่เป็นกระดูกแข็ง แต่เป็นกระดูกอ่อนทั้งหมด และจะค่อยๆ กลายเป็นกระดูกแข็งเต็มที่ช่วงอายุ 3–6 ปี!',
+    relatedOrganIds: ['femur', 'quadriceps', 'pelvis'],
+  },
+
   // 16. กล้ามเนื้อหน้าอก (Pectoralis Major)
   {
     id: 'pectoralis',

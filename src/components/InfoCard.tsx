@@ -33,7 +33,7 @@ export const InfoCard: React.FC<InfoCardProps> = ({ part, onClose, onFocus }) =>
         window.speechSynthesis.cancel();
       }
     };
-  }, [part?.id]);
+  }, [part?.id, part?.specificNameEn]);
 
   if (!part) return null;
 

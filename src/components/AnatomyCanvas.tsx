@@ -70,6 +70,11 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   const lastHoverTsRef = useRef<number>(0);
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const isZoomingUntilRef = useRef<number>(0);
+  const selectedPartRef = useRef<AnatomicalPart | null>(selectedPart);
+
+  useEffect(() => {
+    selectedPartRef.current = selectedPart;
+  }, [selectedPart]);
 
   // Drawing state
   const isDrawing = useRef(false);
@@ -215,6 +220,16 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       onLoaded: (failedCount) => {
         setIsLoaded(true);
         if (failedCount === 0) setFailedFiles([]);
+        // If user searched for a lazy-loaded structure (e.g. muscular/nervous/female), focus & highlight right after load completes!
+        const sp = selectedPartRef.current;
+        if (sp?.meshFile && sp?.nodeName && modelSystemRef.current) {
+          const hit = modelSystemRef.current.getOrganFocusTarget(sp.meshFile, sp.nodeName);
+          if (hit) {
+            modelSystemRef.current.setHighlightedSubOrgan(sp.meshFile, sp.nodeName);
+            targetLookAt.current = new THREE.Vector3(...hit.target);
+            targetCamPos.current = new THREE.Vector3(hit.target[0], hit.target[1], hit.target[2] + hit.distance);
+          }
+        }
       },
       onError: (files) => {
         setFailedFiles(files);
@@ -294,13 +309,18 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
   // Update Materials & lazy-load any newly enabled layers (muscular, nervous, female)
   useEffect(() => {
-    if (modelSystemRef.current) {
-      modelSystemRef.current.ensureLoaded(systemLayers, genderRef.current);
-      modelSystemRef.current.updateMaterials(
-        systemLayers,
-        isXray,
-        selectedPart ? selectedPart.id : null
-      );
+    const sys = modelSystemRef.current;
+    if (!sys) return;
+    // Clear sub-organ highlight before updating base materials so origMats stay in sync!
+    sys.setHighlightedSubOrgan(null, null);
+    sys.ensureLoaded(systemLayers, genderRef.current);
+    sys.updateMaterials(
+      systemLayers,
+      isXray,
+      selectedPart ? selectedPart.id : null
+    );
+    if (selectedPart?.meshFile && selectedPart?.nodeName) {
+      sys.setHighlightedSubOrgan(selectedPart.meshFile, selectedPart.nodeName);
     }
   }, [systemLayers, isXray, selectedPart]);
 
@@ -319,15 +339,29 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     }
   }, [cameraPreset]);
 
-  // Selected Part camera fly-to
+  // Selected Part camera fly-to (uses exact Box3 bounds for any of the 3,700+ sub-structures!)
   useEffect(() => {
-    if (selectedPart && cameraRef.current && controlsRef.current) {
-      const [x, y, z] = selectedPart.cameraTarget || selectedPart.position;
-      targetLookAt.current = new THREE.Vector3(x, y, z);
-
-      const dist = selectedPart.cameraDistance || 2.0;
-      targetCamPos.current = new THREE.Vector3(x, y, z + dist);
+    if (!selectedPart || !cameraRef.current || !controlsRef.current) return;
+    if (selectedPart.meshFile && selectedPart.nodeName && modelSystemRef.current) {
+      const exact = modelSystemRef.current.getOrganFocusTarget(
+        selectedPart.meshFile,
+        selectedPart.nodeName
+      );
+      if (exact) {
+        targetLookAt.current = new THREE.Vector3(...exact.target);
+        targetCamPos.current = new THREE.Vector3(
+          exact.target[0],
+          exact.target[1],
+          exact.target[2] + exact.distance
+        );
+        return;
+      }
     }
+    const [x, y, z] = selectedPart.cameraTarget || selectedPart.position;
+    targetLookAt.current = new THREE.Vector3(x, y, z);
+
+    const dist = selectedPart.cameraDistance || 2.0;
+    targetCamPos.current = new THREE.Vector3(x, y, z + dist);
   }, [selectedPart]);
 
   // Fast, scoped raycasting over ONLY visible & current-gender meshes
@@ -351,6 +385,8 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     const validHits: {
       partId: string;
       system: keyof SystemLayerMap;
+      meshFile?: string;
+      nodeName?: string;
       manifestOrgan?: { name_en?: string; ta2_latin?: string; path?: string[] };
     }[] = [];
 
@@ -361,6 +397,8 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       validHits.push({
         partId: obj.userData.partId as string,
         system: obj.userData.system as keyof SystemLayerMap,
+        meshFile: obj.userData.meshFile as string | undefined,
+        nodeName: obj.userData.nodeName as string | undefined,
         manifestOrgan: obj.userData.manifestOrgan,
       });
     }
@@ -390,6 +428,8 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
         specificNameEn: chosenHit.manifestOrgan.name_en,
         ta2Latin: chosenHit.manifestOrgan.ta2_latin,
         hierarchyPath: chosenHit.manifestOrgan.path,
+        meshFile: chosenHit.meshFile,
+        nodeName: chosenHit.nodeName,
       };
     }
     return found;

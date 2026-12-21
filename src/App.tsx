@@ -47,16 +47,20 @@ export const App: React.FC = () => {
     }
     if (part) {
       const targetSys = part.id === 'brain' ? 'nervous' : part.system;
-      if (!systemLayers[targetSys].visible || systemLayers[targetSys].opacity < 0.2) {
-        setSystemLayers((prev) => ({
-          ...prev,
-          [targetSys]: {
-            ...prev[targetSys],
-            visible: true,
-            opacity: 1.0,
-          },
-        }));
-      }
+      setSystemLayers((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        if (!next[targetSys].visible || next[targetSys].opacity < 0.25) {
+          next[targetSys] = { ...next[targetSys], visible: true, opacity: 1.0 };
+          changed = true;
+        }
+        // If searching/selecting an inner organ while solid skin is ON, softly ghost skin so the glowing target is visible!
+        if (targetSys !== 'integumentary' && next.integumentary.visible && next.integumentary.opacity >= 0.95) {
+          next.integumentary = { ...next.integumentary, opacity: 0.18 };
+          changed = true;
+        }
+        return changed ? next : prev;
+      });
     }
     setSelectedPart(part);
   };

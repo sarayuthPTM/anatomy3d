@@ -15,6 +15,8 @@ export interface AnatomicalPart {
   specificNameEn?: string; // ชื่อโครงสร้างย่อยเฉพาะจุดจาก Z-Anatomy / NIH HRA
   ta2Latin?: string;       // ชื่อภาษาละตินทางการแพทย์ตามมาตรฐาน Terminologia Anatomica (TA2)
   hierarchyPath?: string[]; // ลำดับชั้นทางกายวิภาคศาสตร์
+  meshFile?: string;       // ไฟล์ GLB ต้นทางสำหรับโฟกัสและไฮไลต์เฉพาะชิ้น
+  nodeName?: string;       // ชื่อ Node จริงในไฟล์ GLB
   system: BodySystem;
   subsystem?: string;
   gender?: Gender;
