@@ -328,14 +328,37 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       setHoveredPart(null);
       const targetInfo = sys.getHeartFocusTarget(heartHighlightNodes);
       if (targetInfo) {
-        targetLookAt.current = new THREE.Vector3(...targetInfo.target);
+        const containerW = containerRef.current?.clientWidth || window.innerWidth || 1024;
+        const containerH = containerRef.current?.clientHeight || window.innerHeight || 768;
+        const isMobilePortrait = containerW < 768;
+        const aspect = containerW / Math.max(containerH, 1);
+
+        // Widen camera slightly on narrow portrait phones so SVC, Aortic arch & IVC all fit!
+        const distScale = isMobilePortrait
+          ? Math.max(1.22, Math.min(1.6, 0.88 / Math.max(aspect, 0.42)))
+          : 1.0;
+        const dist = targetInfo.distance * distScale;
+
+        // Frame heart in the clear zone:
+        // - Mobile: slightly higher on screen (shift lookAt Y down) above compact bottom panel
+        // - Desktop: slightly left of center (shift lookAt X right) clear of right-side panel
+        const shiftX = !isMobilePortrait
+          ? (heartHighlightNodes.length > 0 ? dist * 0.10 : dist * 0.14)
+          : 0;
+        const shiftY = isMobilePortrait ? -(dist * 0.05) : 0.01;
+
+        const lookX = targetInfo.target[0] + shiftX;
+        const lookY = targetInfo.target[1] + shiftY;
+        const lookZ = targetInfo.target[2];
+
+        targetLookAt.current = new THREE.Vector3(lookX, lookY, lookZ);
         // Slightly angled front-left view so chambers, aorta, vena cava & pulmonary trunk read clearly!
-        const offsetX = heartHighlightNodes.length > 0 ? 0.08 : 0.18;
-        const offsetY = heartHighlightNodes.length > 0 ? 0.06 : 0.12;
+        const angleX = heartHighlightNodes.length > 0 ? 0.08 : 0.18;
+        const angleY = heartHighlightNodes.length > 0 ? 0.05 : 0.10;
         targetCamPos.current = new THREE.Vector3(
-          targetInfo.target[0] + offsetX,
-          targetInfo.target[1] + offsetY,
-          targetInfo.target[2] + targetInfo.distance
+          lookX + angleX,
+          lookY + angleY,
+          lookZ + dist
         );
       }
     } else if (prev !== 'off') {

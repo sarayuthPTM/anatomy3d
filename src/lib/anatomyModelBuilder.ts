@@ -1315,7 +1315,14 @@ export function buildAnatomyScene(
     const targetNodes =
       nodes && nodes.length > 0
         ? nodes
-        : [...HEART_CHAMBER_NODES, 'Ascending aorta', 'Pulmonary trunk', 'Superior vena cava'];
+        : [
+            ...HEART_CHAMBER_NODES,
+            'Ascending aorta',
+            'Aortic arch',
+            'Pulmonary trunk',
+            'Superior vena cava',
+            'Inferior vena cava (thoracic part)',
+          ];
     anatomyRoot.updateMatrixWorld(true);
     const box = new THREE.Box3();
     for (const nodeName of targetNodes) {
@@ -1332,8 +1339,8 @@ export function buildAnatomyScene(
     const maxDim = Math.max(size.x, size.y, size.z, 0.14);
     const isWhole = !nodes || nodes.length === 0;
     const distance = isWhole
-      ? Math.max(0.75, Math.min(1.6, maxDim * 2.5))
-      : Math.max(0.42, Math.min(1.25, maxDim * 2.8));
+      ? Math.max(1.05, Math.min(2.1, maxDim * 2.45))
+      : Math.max(0.45, Math.min(1.4, maxDim * 2.8));
     return {
       target: [center.x, center.y, center.z],
       distance,

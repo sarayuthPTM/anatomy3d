@@ -4,12 +4,15 @@ import {
   HeartPulse,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   RotateCcw,
   Eye,
   Layers,
   GitBranch,
   Disc,
   Play,
+  List,
 } from 'lucide-react';
 import {
   HEART_FLOW_STEPS,
@@ -33,12 +36,13 @@ interface HeartDeepPanelProps {
 const MODE_BUTTONS: Array<{
   id: Exclude<HeartViewMode, 'off'>;
   label: string;
+  shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'full', label: 'ครบ 4 ห้อง', icon: Eye },
-  { id: 'cutaway', label: 'ผ่าดูลิ้นหัวใจ', icon: Layers },
-  { id: 'vessels', label: 'หลอดเลือดเข้า-ออก', icon: GitBranch },
-  { id: 'valves', label: 'เฉพาะลิ้น 4 ลิ้น', icon: Disc },
+  { id: 'full', label: 'ครบ 4 ห้อง', shortLabel: '4 ห้อง', icon: Eye },
+  { id: 'cutaway', label: 'ผ่าดูลิ้นหัวใจ', shortLabel: 'ผ่าดูลิ้น', icon: Layers },
+  { id: 'vessels', label: 'หลอดเลือดเข้า-ออก', shortLabel: 'เข้า-ออก', icon: GitBranch },
+  { id: 'valves', label: 'เฉพาะลิ้น 4 ลิ้น', shortLabel: '4 ลิ้น', icon: Disc },
 ];
 
 const CATEGORY_TABS: Array<{ id: HeartPartCategory; label: string }> = [
@@ -79,6 +83,11 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
   activeFlowStep,
   onClose,
 }) => {
+  // Default collapsed on mobile so 100% of the 3D heart stays visible immediately!
+  const [isExpanded, setIsExpanded] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return window.innerWidth >= 768;
+  });
   const [activeCat, setActiveCat] = useState<HeartPartCategory>('chambers');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
 
@@ -90,11 +99,18 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
   const handlePickItem = (item: HeartStructureItem) => {
     setSelectedItemId(item.id);
     onHighlightStructure(item);
+    // Auto-collapse on phones after selecting so the highlighted part on the 3D heart is unobstructed
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsExpanded(false);
+    }
   };
 
   const handleStartTour = () => {
     setSelectedItemId(null);
     onSelectFlowStep(0);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsExpanded(false);
+    }
   };
 
   const handlePrevStep = () => {
@@ -113,22 +129,56 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
   };
 
   return (
-    <div className="fixed z-50 left-3 right-3 bottom-[calc(4.9rem+env(safe-area-inset-bottom))] md:left-auto md:right-4 md:top-20 md:bottom-auto md:w-[370px] flex flex-col max-h-[54dvh] md:max-h-[calc(100vh-11.5rem)]">
+    <div
+      className={`fixed z-50 left-2.5 right-2.5 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:left-auto md:right-4 md:top-20 md:bottom-auto flex flex-col transition-all ${
+        isExpanded
+          ? 'md:w-[356px] max-h-[42dvh] md:max-h-[calc(100vh-11.5rem)]'
+          : 'md:w-[332px] max-h-[32dvh]'
+      }`}
+    >
       <div className="glass-panel rounded-2xl border border-rose-500/40 shadow-2xl overflow-hidden flex flex-col max-h-full text-slate-100">
-        {/* Header */}
-        <div className="px-4 py-3 bg-gradient-to-r from-rose-950/90 via-slate-900 to-slate-900 border-b border-rose-500/30 flex items-center justify-between gap-2 flex-shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-300 flex items-center justify-center flex-shrink-0">
-              <HeartPulse className="w-4 h-4 animate-pulse" />
+        {/* Compact Header */}
+        <div className="px-3 py-2 bg-gradient-to-r from-rose-950/90 via-slate-900/95 to-slate-900/95 border-b border-rose-500/30 flex items-center justify-between gap-2 flex-shrink-0">
+          <button
+            onClick={() => setIsExpanded((v) => !v)}
+            className="flex items-center gap-2 min-w-0 text-left cursor-pointer flex-1"
+            title={isExpanded ? 'ย่อแผงข้อมูลเพื่อดูภาพหัวใจเต็มตา' : 'ขยายดูรายการและคำอธิบาย'}
+          >
+            <div className="w-7 h-7 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-300 flex items-center justify-center flex-shrink-0">
+              <HeartPulse className="w-3.5 h-3.5 animate-pulse" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-black text-sm text-white truncate">ผ่าสำรวจหัวใจเจาะลึก 3D</h3>
+              <h3 className="font-black text-xs sm:text-sm text-white truncate leading-tight">
+                ผ่าสำรวจหัวใจเจาะลึก 3D
+              </h3>
               <p className="text-[10px] text-rose-200/80 truncate">
-                4 ห้อง • 4 ลิ้น • เส้นเลือดเข้า-ออก • วงจรไหลเวียน
+                {selectedItem && !isExpanded
+                  ? `กำลังชี้: ${selectedItem.labelTh}`
+                  : currentStepObj && !isExpanded
+                  ? `ขั้น ${currentStepObj.step}/10: ${currentStepObj.titleTh}`
+                  : '4 ห้อง • 4 ลิ้น • เส้นเลือดเข้า-ออก'}
               </p>
             </div>
-          </div>
+          </button>
+
           <div className="flex items-center gap-1 flex-shrink-0">
+            <button
+              onClick={() => setIsExpanded((v) => !v)}
+              className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border transition cursor-pointer ${
+                isExpanded
+                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600'
+                  : 'bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border-sky-400/40'
+              }`}
+              title={isExpanded ? 'ย่อแผงข้อมูล' : 'เปิดรายการโครงสร้าง'}
+            >
+              <List className="w-3 h-3" />
+              <span>{isExpanded ? 'ย่อ' : 'ข้อมูล'}</span>
+              {isExpanded ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronUp className="w-3.5 h-3.5" />
+              )}
+            </button>
             <button
               onClick={() => {
                 setSelectedItemId(null);
@@ -144,15 +194,14 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
               className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white border border-slate-700 cursor-pointer"
               title="ปิดโหมดเจาะลึกหัวใจ"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="p-3.5 space-y-3 overflow-y-auto flex-1 min-h-0">
-          {/* 4 Dissection View Modes */}
-          <div className="grid grid-cols-2 gap-1.5">
+        {/* Always-Visible Compact Mode Strip (never hides the heart!) */}
+        <div className="px-2.5 py-2 bg-slate-950/75 border-b border-slate-800/80 space-y-1.5 flex-shrink-0">
+          <div className="grid grid-cols-4 md:grid-cols-2 gap-1.5">
             {MODE_BUTTONS.map((btn) => {
               const Icon = btn.icon;
               const active = mode === btn.id;
@@ -160,65 +209,57 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
                 <button
                   key={btn.id}
                   onClick={() => onChangeMode(btn.id)}
-                  className={`px-2.5 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 border transition cursor-pointer ${
+                  className={`px-1.5 sm:px-2.5 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-bold flex items-center justify-center md:justify-start gap-1 border transition cursor-pointer ${
                     active
                       ? 'bg-rose-500 text-white border-rose-300 shadow-md shadow-rose-500/25'
                       : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 border-slate-700'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span className="truncate">{btn.label}</span>
+                  <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 flex-shrink-0" />
+                  <span className="md:hidden truncate">{btn.shortLabel}</span>
+                  <span className="hidden md:inline truncate">{btn.label}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Color Legend */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-[10px]">
-            <span className="inline-flex items-center gap-1 text-blue-300 font-semibold">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-              เลือดดำ (CO₂)
-            </span>
-            <span className="inline-flex items-center gap-1 text-rose-300 font-semibold">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-              เลือดแดง (O₂)
-            </span>
-            <span className="inline-flex items-center gap-1 text-amber-200 font-semibold">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-100" />
-              ลิ้นหัวใจ
-            </span>
-          </div>
-
-          {/* 10-Step Interactive Blood Flow Tour */}
-          <div className="p-3 rounded-xl bg-gradient-to-r from-sky-950/60 to-rose-950/50 border border-sky-500/30 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-black text-sky-300">
-                🔄 เส้นทางเลือด 10 ขั้นตอน
-              </span>
-              <div className="flex items-center gap-1">
+          {/* Slim Blood Flow Tour Bar visible even when collapsed */}
+          {!isExpanded && (
+            <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-sky-950/50 border border-sky-500/30">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[10px] font-black text-sky-300 whitespace-nowrap">
+                  🔄 เส้นทางเลือด
+                </span>
+                {currentStepObj && (
+                  <span className="text-[10px] text-slate-200 truncate">
+                    {currentStepObj.titleTh}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1 flex-shrink-0">
                 {activeFlowStep === null ? (
                   <button
                     onClick={handleStartTour}
-                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
-                    <Play className="w-3 h-3 fill-slate-950" />
-                    เริ่มนำเที่ยว
+                    <Play className="w-2.5 h-2.5 fill-slate-950" />
+                    นำเที่ยว 10 ขั้น
                   </button>
                 ) : (
                   <>
                     <button
                       onClick={handlePrevStep}
-                      className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 cursor-pointer"
+                      className="p-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 cursor-pointer"
                       title="ขั้นตอนก่อนหน้า"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-[11px] font-mono font-bold text-amber-300 px-1">
+                    <span className="text-[10px] font-mono font-bold text-amber-300 px-0.5">
                       {activeFlowStep + 1}/{HEART_FLOW_STEPS.length}
                     </span>
                     <button
                       onClick={handleNextStep}
-                      className="p-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
+                      className="p-0.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
                       title="ขั้นตอนถัดไป"
                     >
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -227,70 +268,131 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
                 )}
               </div>
             </div>
+          )}
+        </div>
 
-            {currentStepObj && (
-              <div className="p-2.5 rounded-lg bg-slate-950/70 border border-white/10 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white leading-tight">
-                    {currentStepObj.step}. {currentStepObj.titleTh}
-                  </span>
-                  {getBloodBadge(currentStepObj.bloodType)}
+        {/* Expandable Details Drawer */}
+        {isExpanded && (
+          <div className="p-3 space-y-2.5 overflow-y-auto flex-1 min-h-0">
+            {/* Color Legend */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-[10px]">
+              <span className="inline-flex items-center gap-1 text-blue-300 font-semibold">
+                <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                เลือดดำ (CO₂)
+              </span>
+              <span className="inline-flex items-center gap-1 text-rose-300 font-semibold">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                เลือดแดง (O₂)
+              </span>
+              <span className="inline-flex items-center gap-1 text-amber-200 font-semibold">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-100" />
+                ลิ้นหัวใจ
+              </span>
+            </div>
+
+            {/* 10-Step Interactive Blood Flow Tour */}
+            <div className="p-2.5 rounded-xl bg-gradient-to-r from-sky-950/60 to-rose-950/50 border border-sky-500/30 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-black text-sky-300">
+                  🔄 เส้นทางเลือด 10 ขั้นตอน
+                </span>
+                <div className="flex items-center gap-1">
+                  {activeFlowStep === null ? (
+                    <button
+                      onClick={handleStartTour}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                    >
+                      <Play className="w-3 h-3 fill-slate-950" />
+                      เริ่มนำเที่ยว
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={handlePrevStep}
+                        className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 cursor-pointer"
+                        title="ขั้นตอนก่อนหน้า"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="text-[11px] font-mono font-bold text-amber-300 px-1">
+                        {activeFlowStep + 1}/{HEART_FLOW_STEPS.length}
+                      </span>
+                      <button
+                        onClick={handleNextStep}
+                        className="p-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
+                        title="ขั้นตอนถัดไป"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {currentStepObj.descriptionTh}
-                </p>
               </div>
-            )}
-          </div>
 
-          {/* Category Tabs */}
-          <div className="flex gap-1 p-1 rounded-xl bg-slate-950/80 border border-slate-800">
-            {CATEGORY_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveCat(tab.id)}
-                className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition cursor-pointer whitespace-nowrap ${
-                  activeCat === tab.id
-                    ? 'bg-sky-500 text-slate-950 shadow'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+              {currentStepObj && (
+                <div className="p-2 rounded-lg bg-slate-950/70 border border-white/10 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white leading-tight">
+                      {currentStepObj.step}. {currentStepObj.titleTh}
+                    </span>
+                    {getBloodBadge(currentStepObj.bloodType)}
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    {currentStepObj.descriptionTh}
+                  </p>
+                </div>
+              )}
+            </div>
 
-          {/* Clickable Structures List */}
-          <div className="space-y-1.5">
-            {items.map((item) => {
-              const active = selectedItemId === item.id;
-              return (
+            {/* Category Tabs */}
+            <div className="flex gap-1 p-1 rounded-xl bg-slate-950/80 border border-slate-800">
+              {CATEGORY_TABS.map((tab) => (
                 <button
-                  key={item.id}
-                  onClick={() => handlePickItem(item)}
-                  className={`w-full p-2.5 rounded-xl border text-left transition cursor-pointer space-y-1 ${
-                    active
-                      ? 'bg-sky-500/20 border-sky-400 text-white'
-                      : 'bg-slate-900/80 hover:bg-slate-800 border-slate-800 text-slate-200'
+                  key={tab.id}
+                  onClick={() => setActiveCat(tab.id)}
+                  className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition cursor-pointer whitespace-nowrap ${
+                    activeCat === tab.id
+                      ? 'bg-sky-500 text-slate-950 shadow'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold leading-snug">{item.labelTh}</span>
-                    {getBloodBadge(item.bloodType)}
-                  </div>
-                  <div className="text-[10px] font-serif italic text-amber-200/80">
-                    TA2: {item.ta2Latin}
-                  </div>
-                  {(active || selectedItem?.id === item.id) && (
-                    <p className="text-[11px] text-slate-200 leading-relaxed pt-1 border-t border-white/10">
-                      {item.descriptionTh}
-                    </p>
-                  )}
+                  {tab.label}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+
+            {/* Clickable Structures List */}
+            <div className="space-y-1.5">
+              {items.map((item) => {
+                const active = selectedItemId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => handlePickItem(item)}
+                    className={`w-full p-2.5 rounded-xl border text-left transition cursor-pointer space-y-1 ${
+                      active
+                        ? 'bg-sky-500/20 border-sky-400 text-white'
+                        : 'bg-slate-900/80 hover:bg-slate-800 border-slate-800 text-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold leading-snug">{item.labelTh}</span>
+                      {getBloodBadge(item.bloodType)}
+                    </div>
+                    <div className="text-[10px] font-serif italic text-amber-200/80">
+                      TA2: {item.ta2Latin}
+                    </div>
+                    {(active || selectedItem?.id === item.id) && (
+                      <p className="text-[11px] text-slate-200 leading-relaxed pt-1 border-t border-white/10">
+                        {item.descriptionTh}
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
