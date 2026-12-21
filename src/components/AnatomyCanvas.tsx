@@ -53,7 +53,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [loadProgress, setLoadProgress] = useState<{ loaded: number; total: number; label?: string }>({
     loaded: 0,
-    total: 17,
+    total: 10,
   });
   const [isLoaded, setIsLoaded] = useState(false);
   const [failedFiles, setFailedFiles] = useState<string[]>([]);
@@ -90,6 +90,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   useEffect(() => {
     genderRef.current = gender;
     if (modelSystemRef.current) {
+      modelSystemRef.current.ensureLoaded(systemLayersRef.current, gender);
       modelSystemRef.current.setGender(gender);
     }
   }, [gender]);
@@ -130,21 +131,20 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     camera.position.set(0, 0.25, 6.6);
     cameraRef.current = camera;
 
-    // 3. Renderer (ACES Filmic ToneMapping + sRGB for lifelike skin & organ realism)
+    // 3. Renderer (ACES Filmic ToneMapping + sRGB — optimized without wasted shadow pass!)
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: false,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.88;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = false;
     rendererRef.current = renderer;
 
     // 4. Procedural Studio Environment IBL (zero external download!)
@@ -159,11 +159,6 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
     const keyLight = new THREE.DirectionalLight(0xffeedd, 0.95);
     keyLight.position.set(4.5, 6.5, 6.5);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 22;
-    keyLight.shadow.bias = -0.0005;
     scene.add(keyLight);
 
     const fillLight = new THREE.DirectionalLight(0xbcd9fa, 0.38);
@@ -209,10 +204,11 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     canvas.addEventListener('webglcontextlost', handleContextLost, false);
     canvas.addEventListener('webglcontextrestored', handleContextRestored, false);
 
-    // 8. Build Anatomy Models (Staged Priority Loading + Seamless Male/Female Skin)
+    // 8. Build Anatomy Models (Fast Core Load + On-Demand Heavy Layers)
     const modelSystem = buildAnatomyScene(scene, {
       onProgress: (loaded, total, label) => {
         setLoadProgress({ loaded, total, label });
+        if (loaded < total) setIsLoaded(false);
       },
       onLoaded: (failedCount) => {
         setIsLoaded(true);
@@ -294,9 +290,10 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     };
   }, []);
 
-  // Update Materials when layers, x-ray or selectedPart changes
+  // Update Materials & lazy-load any newly enabled layers (muscular, nervous, female)
   useEffect(() => {
     if (modelSystemRef.current) {
+      modelSystemRef.current.ensureLoaded(systemLayers, genderRef.current);
       modelSystemRef.current.updateMaterials(
         systemLayers,
         isXray,
@@ -411,7 +408,8 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       }
     }
 
-    if (isAnnotating) {
+    // Skip heavy raycasting while annotating or actively dragging/orbiting the 3D view
+    if (isAnnotating || pointerDownPos.current !== null) {
       return;
     }
 

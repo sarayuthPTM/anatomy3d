@@ -42,7 +42,7 @@ export const initialSystemLayers: SystemLayerMap = {
     icon: 'HeartPulse',
   },
   nervous: {
-    visible: true,
+    visible: false,
     opacity: 1.0,
     color: '#E5C858',
     nameTh: 'สมองและระบบประสาท',

@@ -75,7 +75,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   currentGender,
 }) => {
   const [phase, setPhase] = useState<'loading' | 'intro' | 'playing' | 'finished'>('loading');
-  const [source, setSource] = useState<'sheets' | 'local'>('local');
+  const [source, setSource] = useState<'firebase' | 'sheets' | 'local'>('local');
   const [settings, setSettings] = useState<QuizSettings>(DEFAULT_QUIZ_SETTINGS);
   const [rawQuestions, setRawQuestions] = useState<ManagedQuizQuestion[]>([]);
   const [activeQuestions, setActiveQuestions] = useState<ActiveQuestionItem[]>([]);
@@ -356,10 +356,15 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               </h3>
               <div className="flex items-center gap-2 text-[11px] text-slate-300">
                 <span className="inline-flex items-center gap-1">
-                  {source === 'sheets' ? (
+                  {source === 'firebase' ? (
                     <>
                       <Cloud className="w-3 h-3 text-emerald-400" />
-                      <span className="text-emerald-300">Google Sheets</span>
+                      <span className="text-emerald-300">Firebase Firestore</span>
+                    </>
+                  ) : source === 'sheets' ? (
+                    <>
+                      <Cloud className="w-3 h-3 text-sky-400" />
+                      <span className="text-sky-300">Google Sheets</span>
                     </>
                   ) : (
                     <>
@@ -733,7 +738,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 ) : submitStatus === 'synced' ? (
                   <>
                     <Cloud className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-emerald-300">บันทึกคะแนนลง Google Sheets เรียบร้อยแล้ว</span>
+                    <span className="text-emerald-300">บันทึกคะแนนลงฐานข้อมูลออนไลน์เรียบร้อยแล้ว</span>
                   </>
                 ) : (
                   <>

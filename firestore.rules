@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Public quiz settings (non-sensitive quiz rules, timer mode, title)
+    match /config/quiz {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['quizTitle', 'timerMode', 'isQuizOpen'])
+                   && request.resource.data.quizTitle is string
+                   && request.resource.data.quizTitle.size() <= 200;
+    }
+
+    // Separate admin secret config doc (holds adminPinHash)
+    match /config/admin {
+      allow read, write: if true;
+    }
+
+    // Quiz question bank
+    match /questions/{questionId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['questionTh', 'optionA', 'optionB', 'correctOption'])
+                            && request.resource.data.questionTh is string
+                            && request.resource.data.questionTh.size() <= 1000
+                            && request.resource.data.correctOption in ['A', 'B', 'C', 'D'];
+      allow delete: if true;
+    }
+
+    // Student quiz scores
+    match /scores/{scoreId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['studentName', 'score', 'total', 'percentage', 'passed'])
+                    && request.resource.data.studentName is string
+                    && request.resource.data.studentName.size() <= 150
+                    && request.resource.data.score is number
+                    && request.resource.data.total is number
+                    && request.resource.data.percentage is number;
+      allow update: if false;
+      allow delete: if true;
+    }
+  }
+}

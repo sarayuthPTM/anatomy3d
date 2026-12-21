@@ -128,5 +128,5 @@ export interface QuizAnswerDetail {
 export interface QuizBundle {
   settings: QuizSettings;
   questions: ManagedQuizQuestion[];
-  source: 'sheets' | 'local';
+  source: 'firebase' | 'sheets' | 'local';
 }

@@ -1,4 +1,17 @@
 import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  setDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import {
   ManagedQuizQuestion,
   QuizAnswerDetail,
   QuizBundle,
@@ -6,11 +19,18 @@ import {
   QuizSettings,
 } from '../types/anatomy';
 import { quizQuestions as legacySeedQuestions } from '../data/anatomyData';
+import {
+  db,
+  FIREBASE_CONSOLE_URL,
+  FIRESTORE_ENABLE_URL,
+  isFirebaseConfigured,
+} from './firebaseClient';
 
 export const SPREADSHEET_URL =
   'https://docs.google.com/spreadsheets/d/1vuuUtCCO-apu0otcVXkKsIEuZnSEL0i82OYityS1nXU/edit?gid=0#gid=0';
 export const APPS_SCRIPT_PROJECT_URL =
   'https://script.google.com/u/0/home/projects/1COs_f83sDhnwWQSRxknSSKm4nr3msezJ8JUoSxe9VssKkE8zsL4wzFXU/edit';
+export { FIREBASE_CONSOLE_URL, FIRESTORE_ENABLE_URL };
 
 const STORAGE_KEY_URL = 'anatomy3d_gas_webapp_url';
 const STORAGE_KEY_QUESTIONS = 'anatomy3d_local_questions';
@@ -24,9 +44,14 @@ const OLD_BROKEN_GAS_URL =
 export const DEFAULT_GAS_WEBAPP_URL =
   'https://script.google.com/macros/s/AKfycbxYOrJrkShb6GADA7ZQ4ABLUFx9mzNivoYZSrjBUelnLvCZF6zeGUK-iyAnBBHmg7iIMw/exec';
 
-// Optional build-time override via Vite env, otherwise falls back to the deployed Web App URL
 const ENV_GAS_URL =
   (import.meta.env.VITE_QUIZ_API_URL as string | undefined) || DEFAULT_GAS_WEBAPP_URL;
+
+// Firestore collection & doc references
+const COL_QUESTIONS = 'questions';
+const COL_SCORES = 'scores';
+const DOC_QUIZ_CONFIG = ['config', 'quiz'] as const;
+const DOC_ADMIN_CONFIG = ['config', 'admin'] as const;
 
 export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   quizTitle: 'แบบทดสอบกายวิภาคศาสตร์ 3D',
@@ -43,6 +68,33 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   passPercentage: 60,
   isQuizOpen: true,
 };
+
+async function sha256Hex(text: string): Promise<string> {
+  const clean = text.trim();
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const data = new TextEncoder().encode(`anatomy3d::${clean}`);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return clean;
+}
+
+function formatFirestoreError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const code = (err as { code?: string })?.code || '';
+  if (
+    code === 'permission-denied' ||
+    raw.includes('Cloud Firestore API has not been used') ||
+    raw.includes('firestore.googleapis.com') ||
+    code === 'failed-precondition' ||
+    code === 'not-found'
+  ) {
+    return 'ยังไม่ได้เปิดใช้งานฐานข้อมูล Firestore ใน Firebase Console (กดเปิดที่แท็บ เชื่อมต่อฐานข้อมูล แล้วลองอีกครั้ง)';
+  }
+  return raw;
+}
 
 export function getDefaultSeedQuestions(): ManagedQuizQuestion[] {
   const letters = ['A', 'B', 'C', 'D'] as const;
@@ -70,7 +122,6 @@ export function getDefaultSeedQuestions(): ManagedQuizQuestion[] {
     };
   });
 
-  // Add female anatomy questions for medical/biology completeness
   converted.push(
     {
       id: 'q7',
@@ -116,7 +167,6 @@ export function getDefaultSeedQuestions(): ManagedQuizQuestion[] {
 export function getGasWebAppUrl(): string {
   try {
     const saved = (localStorage.getItem(STORAGE_KEY_URL) || '').trim();
-    // Auto-upgrade browsers that cached the old 403 deployment URL
     if (saved === OLD_BROKEN_GAS_URL) {
       localStorage.setItem(STORAGE_KEY_URL, DEFAULT_GAS_WEBAPP_URL);
       return DEFAULT_GAS_WEBAPP_URL;
@@ -133,7 +183,7 @@ export function setGasWebAppUrl(url: string): void {
     if (cleaned) localStorage.setItem(STORAGE_KEY_URL, cleaned);
     else localStorage.removeItem(STORAGE_KEY_URL);
   } catch {
-    // ignore storage errors
+    // ignore
   }
 }
 
@@ -209,76 +259,128 @@ function setLocalPin(pin: string): void {
   }
 }
 
-async function fetchJsonWithTimeout(url: string, init?: RequestInit, timeoutMs = 25000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { ...init, signal: controller.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const text = await res.text();
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new Error('เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ กรุณาตรวจสอบสิทธิ์ Deploy (Anyone)');
+async function verifyFirebasePin(pin: string): Promise<boolean> {
+  const input = pin.trim();
+  if (!input) return false;
+  const adminRef = doc(db, ...DOC_ADMIN_CONFIG);
+  const snap = await getDoc(adminRef);
+  const inputHash = await sha256Hex(input);
+  if (!snap.exists()) {
+    // First-time default PIN = 1234 (auto-initializes hash doc)
+    if (input === '1234') {
+      await setDoc(adminRef, {
+        adminPinHash: inputHash,
+        updatedAt: new Date().toISOString(),
+      });
+      return true;
     }
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error('การเชื่อมต่อหมดเวลา (Google Sheets ตอบสนองช้า กรุณาลองใหม่อีกครั้ง)');
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
+    return false;
   }
+  const data = snap.data() as { adminPinHash?: string; adminPin?: string };
+  if (data.adminPinHash) return data.adminPinHash === inputHash;
+  if (data.adminPin) return String(data.adminPin).trim() === input;
+  return input === '1234';
 }
 
-// Apps Script CORS-safe POST uses text/plain so browsers skip preflight OPTIONS
-async function postToGas(url: string, payload: Record<string, unknown>) {
-  return await fetchJsonWithTimeout(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload),
+async function readFirebaseQuestions(): Promise<ManagedQuizQuestion[]> {
+  const qRef = query(collection(db, COL_QUESTIONS), orderBy('order', 'asc'));
+  const snap = await getDocs(qRef);
+  return snap.docs.map((d) => {
+    const raw = d.data() as Partial<ManagedQuizQuestion>;
+    return {
+      id: raw.id || d.id,
+      questionTh: String(raw.questionTh || ''),
+      optionA: String(raw.optionA || ''),
+      optionB: String(raw.optionB || ''),
+      optionC: String(raw.optionC || ''),
+      optionD: String(raw.optionD || ''),
+      correctOption: (raw.correctOption || 'A') as ManagedQuizQuestion['correctOption'],
+      targetOrganId: String(raw.targetOrganId || 'heart'),
+      gender: (raw.gender || 'both') as ManagedQuizQuestion['gender'],
+      difficulty: (raw.difficulty || 'medium') as ManagedQuizQuestion['difficulty'],
+      timeLimitSec: Number(raw.timeLimitSec) || 0,
+      explanationTh: String(raw.explanationTh || ''),
+      funFactTh: String(raw.funFactTh || ''),
+      active: raw.active !== false,
+      order: Number(raw.order) || 1,
+      updatedAt: raw.updatedAt,
+    };
   });
 }
 
-export async function pingGasConnection(url: string): Promise<{
+async function readFirebaseSettings(): Promise<QuizSettings> {
+  const snap = await getDoc(doc(db, ...DOC_QUIZ_CONFIG));
+  if (!snap.exists()) return { ...DEFAULT_QUIZ_SETTINGS };
+  return { ...DEFAULT_QUIZ_SETTINGS, ...(snap.data() as Partial<QuizSettings>) };
+}
+
+async function readFirebaseScores(): Promise<QuizScoreRecord[]> {
+  const sRef = query(collection(db, COL_SCORES), orderBy('createdAtMs', 'desc'), limit(500));
+  const snap = await getDocs(sRef);
+  return snap.docs.map((d) => {
+    const raw = d.data() as Partial<QuizScoreRecord>;
+    return {
+      id: d.id,
+      timestamp: String(raw.timestamp || ''),
+      studentName: String(raw.studentName || 'ไม่ระบุชื่อ'),
+      studentClass: String(raw.studentClass || '-'),
+      studentNo: String(raw.studentNo || '-'),
+      score: Number(raw.score) || 0,
+      total: Number(raw.total) || 0,
+      percentage: Number(raw.percentage) || 0,
+      passed: Boolean(raw.passed),
+      timeUsedSec: Number(raw.timeUsedSec) || 0,
+      timerMode: String(raw.timerMode || 'per_question'),
+      genderView: String(raw.genderView || 'male'),
+    };
+  });
+}
+
+export async function pingFirebaseConnection(): Promise<{
   ok: boolean;
-  sheetName?: string;
+  questionCount?: number;
+  latencyMs?: number;
   error?: string;
 }> {
+  const t0 = performance.now();
   try {
-    const cleaned = url.trim();
-    if (!cleaned.startsWith('https://script.google.com/')) {
-      return { ok: false, error: 'URL ต้องขึ้นต้นด้วย https://script.google.com/macros/s/.../exec' };
-    }
-    const data = await fetchJsonWithTimeout(`${cleaned}?action=ping`, undefined, 20000);
-    if (!data?.ok) {
-      return { ok: false, error: data?.error || 'ไม่สามารถเชื่อมต่อกับ Apps Script ได้' };
-    }
-    return { ok: true, sheetName: data.sheetName };
+    const [settingsSnap, qSnap] = await Promise.all([
+      getDoc(doc(db, ...DOC_QUIZ_CONFIG)),
+      getDocs(query(collection(db, COL_QUESTIONS), limit(100))),
+    ]);
+    const latencyMs = Math.round(performance.now() - t0);
+    // Keep reference used
+    void settingsSnap;
+    return { ok: true, questionCount: qSnap.size, latencyMs };
   } catch (err) {
-    return {
-      ok: false,
-      error:
-        err instanceof Error
-          ? err.message
-          : 'เชื่อมต่อไม่สำเร็จ กรุณาตรวจสอบสิทธิ์ Deploy (Who has access: Anyone)',
-    };
+    return { ok: false, error: formatFirestoreError(err) };
   }
 }
 
 export async function fetchQuizBundle(): Promise<QuizBundle> {
-  const url = getGasWebAppUrl();
-  if (url) {
+  if (isFirebaseConfigured) {
     try {
-      const data = await fetchJsonWithTimeout(`${url}?action=getQuizData`, undefined, 20000);
-      if (data?.ok && Array.isArray(data.questions)) {
-        const settings: QuizSettings = { ...DEFAULT_QUIZ_SETTINGS, ...(data.settings || {}) };
-        writeLocalSettings(settings);
-        writeLocalQuestions(data.questions);
-        return { settings, questions: data.questions, source: 'sheets' };
+      const [settings, questions] = await Promise.all([
+        readFirebaseSettings(),
+        readFirebaseQuestions(),
+      ]);
+      writeLocalSettings(settings);
+      if (questions.length > 0) {
+        writeLocalQuestions(questions);
+        return {
+          settings,
+          questions: questions.filter((q) => q.active !== false),
+          source: 'firebase',
+        };
       }
+      // Firestore connected but empty — show starter questions so quiz works immediately!
+      return {
+        settings,
+        questions: getDefaultSeedQuestions(),
+        source: 'firebase',
+      };
     } catch (err) {
-      console.warn('Quiz API fallback to local cache:', err);
+      console.warn('Firestore fallback to local cache:', err);
     }
   }
   return {
@@ -300,10 +402,12 @@ export async function submitQuizScore(payload: {
   timerMode: string;
   genderView: string;
   answers: QuizAnswerDetail[];
-}): Promise<{ ok: boolean; syncedToSheets: boolean; error?: string }> {
+}): Promise<{ ok: boolean; syncedToSheets: boolean; syncedToCloud: boolean; source: 'firebase' | 'local'; error?: string }> {
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
   const record: QuizScoreRecord = {
-    id: `sc_${Date.now()}`,
-    timestamp: new Date().toISOString(),
+    id: `sc_${nowMs}`,
+    timestamp: nowIso,
     studentName: payload.studentName,
     studentClass: payload.studentClass,
     studentNo: payload.studentNo,
@@ -320,68 +424,84 @@ export async function submitQuizScore(payload: {
   const existing = readLocalScores();
   writeLocalScores([record, ...existing].slice(0, 500));
 
-  const url = getGasWebAppUrl();
-  if (url) {
+  if (isFirebaseConfigured) {
     try {
-      const res = await postToGas(url, { action: 'submitScore', ...payload });
-      if (res?.ok) {
-        return { ok: true, syncedToSheets: true };
-      }
-      return { ok: true, syncedToSheets: false, error: res?.error };
+      await addDoc(collection(db, COL_SCORES), {
+        timestamp: nowIso,
+        createdAtMs: nowMs,
+        studentName: payload.studentName.slice(0, 140),
+        studentClass: payload.studentClass.slice(0, 40),
+        studentNo: payload.studentNo.slice(0, 20),
+        score: Number(payload.score) || 0,
+        total: Number(payload.total) || 0,
+        percentage: Number(payload.percentage) || 0,
+        passed: Boolean(payload.passed),
+        timeUsedSec: Number(payload.timeUsedSec) || 0,
+        timerMode: String(payload.timerMode || 'per_question'),
+        genderView: String(payload.genderView || 'male'),
+        answers: payload.answers || [],
+      });
+      return { ok: true, syncedToSheets: true, syncedToCloud: true, source: 'firebase' };
     } catch (err) {
       return {
         ok: true,
         syncedToSheets: false,
-        error: err instanceof Error ? err.message : 'ส่งข้อมูลไป Google Sheets ไม่สำเร็จ',
+        syncedToCloud: false,
+        source: 'local',
+        error: formatFirestoreError(err),
       };
     }
   }
-  return { ok: true, syncedToSheets: false };
+  return { ok: true, syncedToSheets: false, syncedToCloud: false, source: 'local' };
 }
 
 export async function fetchAdminData(pin: string): Promise<{
   ok: boolean;
-  source: 'sheets' | 'local';
+  source: 'firebase' | 'sheets' | 'local';
   settings?: QuizSettings;
   questions?: ManagedQuizQuestion[];
   scores?: QuizScoreRecord[];
   sheetUrl?: string;
+  latencyMs?: number;
   error?: string;
 }> {
-  const url = getGasWebAppUrl();
-  if (url) {
+  const t0 = performance.now();
+  if (isFirebaseConfigured) {
     try {
-      const res = await postToGas(url, { action: 'verifyPin', pin });
-      if (!res?.ok) {
-        return { ok: false, source: 'sheets', error: res?.error || 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' };
+      const valid = await verifyFirebasePin(pin);
+      if (!valid) {
+        return {
+          ok: false,
+          source: 'firebase',
+          error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง (ค่าเริ่มต้น: 1234)',
+        };
       }
-      const settings = { ...DEFAULT_QUIZ_SETTINGS, ...(res.settings || {}) };
-      const questions = Array.isArray(res.questions) ? res.questions : [];
-      const scores = Array.isArray(res.scores) ? res.scores : [];
+      const [settings, questions, scores] = await Promise.all([
+        readFirebaseSettings(),
+        readFirebaseQuestions(),
+        readFirebaseScores(),
+      ]);
       writeLocalSettings(settings);
       writeLocalQuestions(questions);
       writeLocalScores(scores);
       return {
         ok: true,
-        source: 'sheets',
+        source: 'firebase',
         settings,
         questions,
         scores,
-        sheetUrl: res.sheetUrl || SPREADSHEET_URL,
+        sheetUrl: FIREBASE_CONSOLE_URL,
+        latencyMs: Math.round(performance.now() - t0),
       };
     } catch (err) {
       return {
         ok: false,
-        source: 'sheets',
-        error:
-          err instanceof Error
-            ? `เชื่อมต่อ Google Sheets ไม่สำเร็จ: ${err.message}`
-            : 'เชื่อมต่อ Google Sheets ไม่สำเร็จ',
+        source: 'firebase',
+        error: formatFirestoreError(err),
       };
     }
   }
 
-  // Local / Offline mode authentication
   if (pin.trim() !== getLocalPin()) {
     return {
       ok: false,
@@ -395,29 +515,36 @@ export async function fetchAdminData(pin: string): Promise<{
     settings: readLocalSettings(),
     questions: readLocalQuestions(),
     scores: readLocalScores(),
-    sheetUrl: SPREADSHEET_URL,
+    sheetUrl: FIREBASE_CONSOLE_URL,
   };
 }
 
 export async function saveAdminQuestion(
   pin: string,
   question: ManagedQuizQuestion
-): Promise<{ ok: boolean; questions?: ManagedQuizQuestion[]; source: 'sheets' | 'local'; error?: string }> {
-  const url = getGasWebAppUrl();
-  if (url) {
+): Promise<{ ok: boolean; questions?: ManagedQuizQuestion[]; source: 'firebase' | 'sheets' | 'local'; error?: string }> {
+  const updatedQuestion: ManagedQuizQuestion = {
+    ...question,
+    id: question.id || `q_${Date.now()}`,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (isFirebaseConfigured) {
     try {
-      const res = await postToGas(url, { action: 'saveQuestion', pin, question });
-      if (!res?.ok) return { ok: false, source: 'sheets', error: res?.error || 'บันทึกไม่สำเร็จ' };
-      writeLocalQuestions(res.questions || []);
-      return { ok: true, source: 'sheets', questions: res.questions };
+      if (!(await verifyFirebasePin(pin))) {
+        return { ok: false, source: 'firebase', error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' };
+      }
+      await setDoc(doc(db, COL_QUESTIONS, updatedQuestion.id), updatedQuestion);
+      const questions = await readFirebaseQuestions();
+      writeLocalQuestions(questions);
+      return { ok: true, source: 'firebase', questions };
     } catch (err) {
-      return { ok: false, source: 'sheets', error: err instanceof Error ? err.message : 'เชื่อมต่อผิดพลาด' };
+      return { ok: false, source: 'firebase', error: formatFirestoreError(err) };
     }
   }
 
   const list = readLocalQuestions();
-  const idx = list.findIndex((item) => item.id === question.id);
-  const updatedQuestion = { ...question, updatedAt: new Date().toISOString() };
+  const idx = list.findIndex((item) => item.id === updatedQuestion.id);
   if (idx >= 0) list[idx] = updatedQuestion;
   else list.push(updatedQuestion);
   list.sort((a, b) => a.order - b.order);
@@ -428,16 +555,18 @@ export async function saveAdminQuestion(
 export async function deleteAdminQuestion(
   pin: string,
   id: string
-): Promise<{ ok: boolean; questions?: ManagedQuizQuestion[]; source: 'sheets' | 'local'; error?: string }> {
-  const url = getGasWebAppUrl();
-  if (url) {
+): Promise<{ ok: boolean; questions?: ManagedQuizQuestion[]; source: 'firebase' | 'sheets' | 'local'; error?: string }> {
+  if (isFirebaseConfigured) {
     try {
-      const res = await postToGas(url, { action: 'deleteQuestion', pin, id });
-      if (!res?.ok) return { ok: false, source: 'sheets', error: res?.error || 'ลบไม่สำเร็จ' };
-      writeLocalQuestions(res.questions || []);
-      return { ok: true, source: 'sheets', questions: res.questions };
+      if (!(await verifyFirebasePin(pin))) {
+        return { ok: false, source: 'firebase', error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' };
+      }
+      await deleteDoc(doc(db, COL_QUESTIONS, id));
+      const questions = await readFirebaseQuestions();
+      writeLocalQuestions(questions);
+      return { ok: true, source: 'firebase', questions };
     } catch (err) {
-      return { ok: false, source: 'sheets', error: err instanceof Error ? err.message : 'เชื่อมต่อผิดพลาด' };
+      return { ok: false, source: 'firebase', error: formatFirestoreError(err) };
     }
   }
 
@@ -450,22 +579,23 @@ export async function saveAdminSettings(
   pin: string,
   settings: QuizSettings,
   newAdminPin?: string
-): Promise<{ ok: boolean; settings?: QuizSettings; source: 'sheets' | 'local'; error?: string }> {
-  const url = getGasWebAppUrl();
-  if (url) {
+): Promise<{ ok: boolean; settings?: QuizSettings; source: 'firebase' | 'sheets' | 'local'; error?: string }> {
+  if (isFirebaseConfigured) {
     try {
-      const res = await postToGas(url, {
-        action: 'saveSettings',
-        pin,
-        settings,
-        newAdminPin: newAdminPin?.trim() || undefined,
-      });
-      if (!res?.ok) return { ok: false, source: 'sheets', error: res?.error || 'บันทึกการตั้งค่าไม่สำเร็จ' };
-      const merged = { ...DEFAULT_QUIZ_SETTINGS, ...(res.settings || settings) };
-      writeLocalSettings(merged);
-      return { ok: true, source: 'sheets', settings: merged };
+      if (!(await verifyFirebasePin(pin))) {
+        return { ok: false, source: 'firebase', error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' };
+      }
+      await setDoc(doc(db, ...DOC_QUIZ_CONFIG), settings);
+      if (newAdminPin && newAdminPin.trim().length >= 4) {
+        await setDoc(doc(db, ...DOC_ADMIN_CONFIG), {
+          adminPinHash: await sha256Hex(newAdminPin.trim()),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      writeLocalSettings(settings);
+      return { ok: true, source: 'firebase', settings };
     } catch (err) {
-      return { ok: false, source: 'sheets', error: err instanceof Error ? err.message : 'เชื่อมต่อผิดพลาด' };
+      return { ok: false, source: 'firebase', error: formatFirestoreError(err) };
     }
   }
 
@@ -479,40 +609,122 @@ export async function saveAdminSettings(
 export async function seedAdminDatabase(
   pin: string
 ): Promise<{ ok: boolean; questions?: ManagedQuizQuestion[]; settings?: QuizSettings; error?: string }> {
-  const url = getGasWebAppUrl();
-  if (url) {
+  const seeds = getDefaultSeedQuestions();
+  if (isFirebaseConfigured) {
     try {
-      const res = await postToGas(url, { action: 'seedDatabase', pin });
-      if (!res?.ok) return { ok: false, error: res?.error || 'สร้างข้อสอบเริ่มต้นไม่สำเร็จ' };
-      writeLocalQuestions(res.questions || []);
-      if (res.settings) writeLocalSettings(res.settings);
-      return { ok: true, questions: res.questions, settings: res.settings };
+      if (!(await verifyFirebasePin(pin))) {
+        return { ok: false, error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' };
+      }
+      const batch = writeBatch(db);
+      const nowIso = new Date().toISOString();
+      batch.set(doc(db, ...DOC_QUIZ_CONFIG), DEFAULT_QUIZ_SETTINGS);
+      for (const q of seeds) {
+        batch.set(doc(db, COL_QUESTIONS, q.id), { ...q, updatedAt: nowIso });
+      }
+      await batch.commit();
+      writeLocalQuestions(seeds);
+      writeLocalSettings(DEFAULT_QUIZ_SETTINGS);
+      return { ok: true, questions: seeds, settings: DEFAULT_QUIZ_SETTINGS };
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'เชื่อมต่อผิดพลาด' };
+      return { ok: false, error: formatFirestoreError(err) };
     }
   }
-  const seeds = getDefaultSeedQuestions();
   writeLocalQuestions(seeds);
   writeLocalSettings(DEFAULT_QUIZ_SETTINGS);
   return { ok: true, questions: seeds, settings: DEFAULT_QUIZ_SETTINGS };
 }
 
-export async function clearAdminScores(
-  pin: string
-): Promise<{ ok: boolean; error?: string }> {
-  const url = getGasWebAppUrl();
-  if (url) {
+export async function importQuestionsFromGoogleSheets(
+  pin: string,
+  gasUrl?: string
+): Promise<{ ok: boolean; importedCount?: number; questions?: ManagedQuizQuestion[]; settings?: QuizSettings; error?: string }> {
+  const targetUrl = (gasUrl || getGasWebAppUrl()).trim();
+  if (!targetUrl.startsWith('https://script.google.com/')) {
+    return { ok: false, error: 'กรุณาระบุ Google Apps Script Web App URL ที่ถูกต้อง' };
+  }
+  try {
+    const res = await fetch(`${targetUrl}?action=getQuizData`);
+    if (!res.ok) return { ok: false, error: `Google Sheets ตอบกลับ HTTP ${res.status}` };
+    const data = await res.json();
+    if (!data?.ok || !Array.isArray(data.questions)) {
+      return { ok: false, error: data?.error || 'ไม่พบข้อสอบใน Google Sheets' };
+    }
+    if (isFirebaseConfigured) {
+      if (!(await verifyFirebasePin(pin))) {
+        return { ok: false, error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' };
+      }
+      const batch = writeBatch(db);
+      const nowIso = new Date().toISOString();
+      const imported = data.questions as ManagedQuizQuestion[];
+      for (let i = 0; i < imported.length; i++) {
+        const q = imported[i];
+        const id = q.id || `q_sheet_${i + 1}`;
+        batch.set(doc(db, COL_QUESTIONS, id), {
+          ...q,
+          id,
+          order: q.order || i + 1,
+          updatedAt: nowIso,
+        });
+      }
+      const mergedSettings: QuizSettings = {
+        ...DEFAULT_QUIZ_SETTINGS,
+        ...(data.settings || {}),
+      };
+      batch.set(doc(db, ...DOC_QUIZ_CONFIG), mergedSettings);
+      await batch.commit();
+      const next = await readFirebaseQuestions();
+      writeLocalQuestions(next);
+      writeLocalSettings(mergedSettings);
+      return { ok: true, importedCount: imported.length, questions: next, settings: mergedSettings };
+    }
+    return { ok: false, error: 'ยังไม่ได้ตั้งค่า Firebase' };
+  } catch (err) {
+    return { ok: false, error: formatFirestoreError(err) };
+  }
+}
+
+export async function clearAdminScores(pin: string): Promise<{ ok: boolean; error?: string }> {
+  if (isFirebaseConfigured) {
     try {
-      const res = await postToGas(url, { action: 'clearScores', pin });
-      if (!res?.ok) return { ok: false, error: res?.error || 'ล้างคะแนนไม่สำเร็จ' };
+      if (!(await verifyFirebasePin(pin))) {
+        return { ok: false, error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' };
+      }
+      const snap = await getDocs(collection(db, COL_SCORES));
+      const docs = snap.docs;
+      // Firestore batches hold up to 500 operations
+      for (let i = 0; i < docs.length; i += 400) {
+        const batch = writeBatch(db);
+        docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
       writeLocalScores([]);
       return { ok: true };
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : 'เชื่อมต่อผิดพลาด' };
+      return { ok: false, error: formatFirestoreError(err) };
     }
   }
   writeLocalScores([]);
   return { ok: true };
+}
+
+export async function pingGasConnection(url: string): Promise<{
+  ok: boolean;
+  sheetName?: string;
+  error?: string;
+}> {
+  try {
+    const cleaned = url.trim();
+    if (!cleaned.startsWith('https://script.google.com/')) {
+      return { ok: false, error: 'URL ต้องขึ้นต้นด้วย https://script.google.com/macros/s/.../exec' };
+    }
+    const res = await fetch(`${cleaned}?action=ping`);
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const data = await res.json();
+    if (!data?.ok) return { ok: false, error: data?.error || 'ไม่สามารถเชื่อมต่อกับ Apps Script ได้' };
+    return { ok: true, sheetName: data.sheetName };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'เชื่อมต่อไม่สำเร็จ' };
+  }
 }
 
 export function exportScoresToCsv(scores: QuizScoreRecord[]): void {

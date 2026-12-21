@@ -32,14 +32,16 @@ import {
 } from '../types/anatomy';
 import { anatomicalParts } from '../data/anatomyData';
 import {
-  APPS_SCRIPT_PROJECT_URL,
   clearAdminScores,
   DEFAULT_QUIZ_SETTINGS,
   deleteAdminQuestion,
   exportScoresToCsv,
   fetchAdminData,
+  FIREBASE_CONSOLE_URL,
+  FIRESTORE_ENABLE_URL,
   getGasWebAppUrl,
-  pingGasConnection,
+  importQuestionsFromGoogleSheets,
+  pingFirebaseConnection,
   saveAdminQuestion,
   saveAdminSettings,
   seedAdminDatabase,
@@ -79,12 +81,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
   const [authError, setAuthError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const [source, setSource] = useState<'sheets' | 'local'>('local');
+  const [source, setSource] = useState<'firebase' | 'sheets' | 'local'>('firebase');
   const [activeTab, setActiveTab] = useState<AdminTab>('questions');
   const [questions, setQuestions] = useState<ManagedQuizQuestion[]>([]);
   const [settings, setSettings] = useState<QuizSettings>(DEFAULT_QUIZ_SETTINGS);
   const [scores, setScores] = useState<QuizScoreRecord[]>([]);
-  const [sheetUrl, setSheetUrl] = useState(SPREADSHEET_URL);
+  const [sheetUrl, setSheetUrl] = useState(FIREBASE_CONSOLE_URL);
+  const [lastLatencyMs, setLastLatencyMs] = useState<number | null>(null);
 
   // Feedback toast
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -170,6 +173,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
     if (res.settings) setSettings(res.settings);
     setScores(res.scores || []);
     if (res.sheetUrl) setSheetUrl(res.sheetUrl);
+    if (typeof res.latencyMs === 'number') setLastLatencyMs(res.latencyMs);
     setIsAuthed(true);
   };
 
@@ -182,7 +186,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
       setQuestions(res.questions || []);
       if (res.settings) setSettings(res.settings);
       setScores(res.scores || []);
-      showToast('ok', 'ซิงก์ข้อมูลล่าสุดสำเร็จ');
+      if (typeof res.latencyMs === 'number') setLastLatencyMs(res.latencyMs);
+      showToast('ok', `ซิงก์ข้อมูลล่าสุดสำเร็จ${res.latencyMs ? ` (${res.latencyMs}ms)` : ''}`);
     } else {
       showToast('err', res.error || 'โหลดข้อมูลไม่สำเร็จ');
     }
@@ -206,7 +211,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
     if (res.ok) {
       setQuestions(res.questions || []);
       setEditingQuestion(null);
-      showToast('ok', res.source === 'sheets' ? 'บันทึกข้อสอบลง Google Sheets แล้ว' : 'บันทึกข้อสอบในเครื่องแล้ว');
+      showToast(
+        'ok',
+        res.source === 'firebase'
+          ? 'บันทึกข้อสอบลง Firebase Firestore แล้ว'
+          : 'บันทึกข้อสอบในเครื่องแล้ว'
+      );
     } else {
       showToast('err', res.error || 'บันทึกข้อสอบไม่สำเร็จ');
     }
@@ -264,7 +274,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
         setAuthPin(newAdminPin.trim());
         setNewAdminPin('');
       }
-      showToast('ok', res.source === 'sheets' ? 'บันทึกการตั้งค่าลง Google Sheets แล้ว' : 'บันทึกการตั้งค่าในเครื่องแล้ว');
+      showToast(
+        'ok',
+        res.source === 'firebase'
+          ? 'บันทึกการตั้งค่าลง Firebase Firestore แล้ว'
+          : 'บันทึกการตั้งค่าในเครื่องแล้ว'
+      );
     } else {
       showToast('err', res.error || 'บันทึกไม่สำเร็จ');
     }
@@ -283,29 +298,46 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
-  const handleTestAndSaveUrl = async () => {
-    const cleaned = gasUrlInput.trim();
-    if (!cleaned) {
-      setGasWebAppUrl('');
-      setPingResult({ ok: true, text: 'ล้าง URL แล้ว — สลับกลับเป็นโหมดบันทึกในเครื่อง (Local)' });
-      setSource('local');
-      return;
-    }
+  const handleTestFirebase = async () => {
     setIsBusy(true);
-    const res = await pingGasConnection(cleaned);
+    const res = await pingFirebaseConnection();
     setIsBusy(false);
     if (res.ok) {
-      setGasWebAppUrl(cleaned);
+      setSource('firebase');
+      setLastLatencyMs(res.latencyMs ?? null);
       setPingResult({
         ok: true,
-        text: `เชื่อมต่อสำเร็จ! ชีต: ${res.sheetName || 'Google Sheets'}`,
+        text: `เชื่อมต่อ Firebase Firestore สำเร็จ! พบข้อสอบ ${res.questionCount ?? 0} ข้อ (ความเร็ว ${res.latencyMs ?? 0} ms)`,
       });
-      setSource('sheets');
       if (isAuthed) {
         await handleRefresh();
       }
     } else {
-      setPingResult({ ok: false, text: res.error || 'เชื่อมต่อไม่สำเร็จ' });
+      setPingResult({ ok: false, text: res.error || 'เชื่อมต่อ Firebase ไม่สำเร็จ' });
+    }
+  };
+
+  const handleImportFromSheets = async () => {
+    const cleaned = gasUrlInput.trim();
+    if (!cleaned) {
+      showToast('err', 'กรุณากรอก URL ของ Google Apps Script ก่อนนำเข้า');
+      return;
+    }
+    setGasWebAppUrl(cleaned);
+    setIsBusy(true);
+    const res = await importQuestionsFromGoogleSheets(authPin, cleaned);
+    setIsBusy(false);
+    if (res.ok) {
+      if (res.questions) setQuestions(res.questions);
+      if (res.settings) setSettings(res.settings);
+      setPingResult({
+        ok: true,
+        text: `นำเข้าข้อสอบจาก Google Sheets เข้า Firebase สำเร็จ ${res.importedCount ?? 0} ข้อ!`,
+      });
+      showToast('ok', `นำเข้าข้อสอบ ${res.importedCount ?? 0} ข้อเรียบร้อยแล้ว`);
+    } else {
+      setPingResult({ ok: false, text: res.error || 'นำเข้าไม่สำเร็จ' });
+      showToast('err', res.error || 'นำเข้าไม่สำเร็จ');
     }
   };
 
@@ -323,7 +355,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                 ระบบหลังบ้านจัดการข้อสอบ &amp; เวลา (Admin)
               </h2>
               <p className="text-[11px] text-sky-200/80 truncate">
-                ฐานข้อมูล Google Sheets • {source === 'sheets' ? '🟢 เชื่อมต่อออนไลน์แล้ว' : '🟡 โหมดในเครื่อง (รอวาง Web App URL)'}
+                ฐานข้อมูล Firebase Firestore •{' '}
+                {source === 'firebase'
+                  ? `⚡ เชื่อมต่อความเร็วสูง${lastLatencyMs !== null ? ` (${lastLatencyMs} ms)` : ''}`
+                  : source === 'sheets'
+                  ? '🟢 Google Sheets'
+                  : '🟡 โหมดในเครื่อง'}
               </p>
             </div>
           </div>
@@ -346,7 +383,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              เปิด Google Sheet
+              เปิด Firebase Console
             </a>
             <button
               onClick={onClose}
@@ -413,32 +450,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
               </button>
             </form>
 
-            {/* Quick Connection shortcut before login */}
-            <div className="w-full max-w-lg pt-4 border-t border-slate-800 space-y-2">
-              <p className="text-[11px] text-slate-400 text-center">
-                วาง Google Apps Script Web App URL (ลงท้ายด้วย <code>/exec</code>) หากต้องการเชื่อมต่อ Google Sheets ทันที
+            {/* Quick Firebase Connection check before login */}
+            <div className="w-full max-w-lg pt-4 border-t border-slate-800 space-y-2 text-center">
+              <p className="text-[11px] text-slate-400">
+                เชื่อมต่อไปยังฐานข้อมูล <strong>Firebase Firestore</strong> (<code>anatomy3d-studio-app</code>)
               </p>
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={gasUrlInput}
-                  onChange={(e) => setGasUrlInput(e.target.value)}
-                  placeholder="https://script.google.com/macros/s/.../exec"
-                  className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none text-xs font-mono text-white"
-                />
-                <button
-                  type="button"
-                  onClick={handleTestAndSaveUrl}
-                  disabled={isBusy}
-                  className="px-3.5 py-2 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 text-white text-xs font-bold whitespace-nowrap flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
-                >
-                  {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
-                  ทดสอบ/บันทึก
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleTestFirebase}
+                disabled={isBusy}
+                className="px-4 py-2 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
+                ทดสอบความเร็ว Firebase Firestore
+              </button>
               {pingResult && (
                 <p
-                  className={`text-xs text-center font-medium ${
+                  className={`text-xs font-medium ${
                     pingResult.ok ? 'text-emerald-400' : 'text-rose-400'
                   }`}
                 >
@@ -455,7 +483,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                 { id: 'questions' as AdminTab, label: `คลังข้อสอบ (${questions.length})`, icon: BookOpen },
                 { id: 'settings' as AdminTab, label: 'ตั้งเวลา & กติกา', icon: Sliders },
                 { id: 'scores' as AdminTab, label: `ผลคะแนน (${scores.length})`, icon: Trophy },
-                { id: 'connection' as AdminTab, label: 'เชื่อมต่อ Sheets', icon: Link2 },
+                { id: 'connection' as AdminTab, label: 'เชื่อมต่อฐานข้อมูล', icon: Link2 },
               ].map((t) => {
                 const Icon = t.icon;
                 return (
@@ -1126,29 +1154,27 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                 </div>
               )}
 
-              {/* TAB 4: GOOGLE SHEETS & APPS SCRIPT CONNECTION */}
+              {/* TAB 4: FIREBASE FIRESTORE & SHEETS MIGRATION */}
               {activeTab === 'connection' && (
                 <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-700 space-y-3">
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Link2 className="w-4 h-4 text-sky-400" />
-                      เชื่อมต่อ Google Apps Script Web App URL
-                    </h3>
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="url"
-                        value={gasUrlInput}
-                        onChange={(e) => setGasUrlInput(e.target.value)}
-                        placeholder="https://script.google.com/macros/s/.../exec"
-                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none text-xs font-mono text-white"
-                      />
+                  <div className="p-4 rounded-2xl bg-slate-900/90 border border-emerald-500/40 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                          <Database className="w-4 h-4 text-emerald-400" />
+                          ฐานข้อมูลหลัก: Firebase Firestore (ความเร็วสูง)
+                        </h3>
+                        <p className="text-[11px] text-slate-400">
+                          โปรเจกต์: <code className="text-emerald-300">anatomy3d-studio-app</code> • Cloud Firestore (Native)
+                        </p>
+                      </div>
                       <button
-                        onClick={handleTestAndSaveUrl}
+                        onClick={handleTestFirebase}
                         disabled={isBusy}
-                        className="px-5 py-2.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer whitespace-nowrap"
                       >
-                        {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-                        ทดสอบและบันทึก
+                        {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
+                        ทดสอบความเร็ว
                       </button>
                     </div>
                     {pingResult && (
@@ -1162,7 +1188,43 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                     )}
                   </div>
 
+                  <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-700 space-y-3">
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Link2 className="w-4 h-4 text-sky-400" />
+                      นำเข้าข้อสอบจาก Google Sheets เดิม (คลิกเดียว)
+                    </h3>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="url"
+                        value={gasUrlInput}
+                        onChange={(e) => setGasUrlInput(e.target.value)}
+                        placeholder="https://script.google.com/macros/s/.../exec"
+                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none text-xs font-mono text-white"
+                      />
+                      <button
+                        onClick={handleImportFromSheets}
+                        disabled={isBusy}
+                        className="px-5 py-2.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                      >
+                        {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                        นำเข้าเข้า Firebase
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <a
+                      href={FIREBASE_CONSOLE_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="p-4 rounded-2xl bg-amber-950/30 hover:bg-amber-950/50 border border-amber-500/30 flex items-center justify-between transition"
+                    >
+                      <div>
+                        <span className="text-xs font-bold text-amber-300 block">Firebase Firestore Console</span>
+                        <span className="text-[11px] text-slate-400">anatomy3d-studio-app</span>
+                      </div>
+                      <ExternalLink className="w-4 h-4 text-amber-400" />
+                    </a>
                     <a
                       href={SPREADSHEET_URL}
                       target="_blank"
@@ -1170,33 +1232,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                       className="p-4 rounded-2xl bg-emerald-950/30 hover:bg-emerald-950/50 border border-emerald-500/30 flex items-center justify-between transition"
                     >
                       <div>
-                        <span className="text-xs font-bold text-emerald-300 block">Google Sheets ฐานข้อมูล</span>
+                        <span className="text-xs font-bold text-emerald-300 block">Google Sheets (สำรองเดิม)</span>
                         <span className="text-[11px] text-slate-400">Questions / Settings / Scores</span>
                       </div>
                       <ExternalLink className="w-4 h-4 text-emerald-400" />
                     </a>
-                    <a
-                      href={APPS_SCRIPT_PROJECT_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="p-4 rounded-2xl bg-sky-950/30 hover:bg-sky-950/50 border border-sky-500/30 flex items-center justify-between transition"
-                    >
-                      <div>
-                        <span className="text-xs font-bold text-sky-300 block">Google Apps Script</span>
-                        <span className="text-[11px] text-slate-400">แก้ไขและ Deploy Web App</span>
-                      </div>
-                      <ExternalLink className="w-4 h-4 text-sky-400" />
-                    </a>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-2 text-xs text-slate-300 leading-relaxed">
-                    <h4 className="font-bold text-[#FBBF24]">ขั้นตอนติดตั้งหลังบ้าน (ทำครั้งเดียว)</h4>
-                    <ol className="list-decimal pl-5 space-y-1">
-                      <li>เปิดโปรเจกต์ Google Apps Script แล้วนำโค้ดจากไฟล์ <code>appsscript/Code.gs</code> ไปวางแทนของเดิม</li>
-                      <li>เลือกฟังก์ชัน <code>setupDatabase</code> แล้วกดปุ่ม <strong>Run</strong> (อนุญาตสิทธิ์เข้าถึงชีต) ระบบจะสร้างชีต <code>Questions</code>, <code>Settings</code>, <code>Scores</code> ให้อัตโนมัติ</li>
-                      <li>กด <strong>Deploy &gt; New deployment &gt; Web app</strong> เลือก <em>Execute as: Me</em> และ <em>Who has access: Anyone</em></li>
-                      <li>คัดลอกลิงก์ Web App URL (ลงท้ายด้วย <code>/exec</code>) มาวางในช่องด้านบนแล้วกด <strong>ทดสอบและบันทึก</strong></li>
-                    </ol>
+                  <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-1.5 text-xs text-slate-300 leading-relaxed">
+                    <h4 className="font-bold text-[#FBBF24]">หมายเหตุการใช้งาน</h4>
+                    <p>• หากกดทดสอบแล้วขึ้นแจ้งเตือนว่ายังไม่ได้เปิดใช้ Firestore API ให้กดเปิดที่ลิงก์ <a href={FIRESTORE_ENABLE_URL} target="_blank" rel="noreferrer" className="text-sky-400 underline">เปิดใช้งาน Firestore API</a> แล้วกลับมาลองอีกครั้ง</p>
+                    <p>• แท็บ <strong>ผลคะแนน</strong> มีปุ่ม <strong>ส่งออก CSV (Excel)</strong> สำหรับดาวน์โหลดคะแนนนักเรียนเป็นภาษาไทยไปใช้ใน Excel/Google Sheets ได้ทุกเมื่อ</p>
                   </div>
                 </div>
               )}
