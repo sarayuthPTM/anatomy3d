@@ -20,6 +20,7 @@ import {
   FileSpreadsheet,
   Sliders,
   BookOpen,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   CorrectOptionKey,
@@ -341,26 +342,29 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
     }
   };
 
+  const inputCls =
+    'w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder-slate-400 focus:border-[#1E3A8A] focus:ring-2 focus:ring-[#1E3A8A]/15 focus:outline-none text-sm transition';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-md">
-      <div className="glass-panel w-full max-w-5xl rounded-3xl overflow-hidden shadow-2xl border border-[#1E3A8A]/70 text-slate-100 flex flex-col max-h-[94vh]">
-        {/* Header — Navy #1E3A8A & Gold #FBBF24 Theme */}
-        <div className="px-4 sm:px-6 py-3.5 bg-gradient-to-r from-[#1E3A8A] via-slate-900 to-slate-900 border-b border-slate-700/80 flex items-center justify-between gap-2 flex-shrink-0">
+    <div className="fixed inset-0 z-50 w-screen h-screen bg-slate-50 text-slate-800 flex flex-col overflow-hidden">
+      {/* Full-Width Top Navbar — Clean Navy #1E3A8A & Gold #FBBF24 */}
+      <header className="bg-[#1E3A8A] text-white shadow-md flex-shrink-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-[#FBBF24]/20 border border-[#FBBF24]/40 text-[#FBBF24] flex items-center justify-center flex-shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#FBBF24] text-slate-950 flex items-center justify-center flex-shrink-0 shadow-sm">
               <Database className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-black text-base sm:text-lg text-white truncate">
+              <h2 className="font-black text-base sm:text-lg text-white leading-tight truncate">
                 ระบบหลังบ้านจัดการข้อสอบ &amp; เวลา (Admin)
               </h2>
-              <p className="text-[11px] text-sky-200/80 truncate">
+              <p className="text-[11px] sm:text-xs text-blue-100 truncate">
                 ฐานข้อมูล Firebase Firestore •{' '}
                 {source === 'firebase'
-                  ? `⚡ เชื่อมต่อความเร็วสูง${lastLatencyMs !== null ? ` (${lastLatencyMs} ms)` : ''}`
+                  ? `เชื่อมต่อความเร็วสูง${lastLatencyMs !== null ? ` (${lastLatencyMs} ms)` : ''}`
                   : source === 'sheets'
-                  ? '🟢 Google Sheets'
-                  : '🟡 โหมดในเครื่อง'}
+                  ? 'Google Sheets'
+                  : 'โหมดในเครื่อง'}
               </p>
             </div>
           </div>
@@ -370,8 +374,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
               <button
                 onClick={handleRefresh}
                 disabled={isBusy}
-                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 transition disabled:opacity-50 cursor-pointer"
-                title="รีเฟรชข้อมูลจากฐานข้อมูล"
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white transition disabled:opacity-50 cursor-pointer"
+                title="รีเฟรชข้อมูลล่าสุด"
               >
                 <RefreshCw className={`w-4 h-4 ${isBusy ? 'animate-spin' : ''}`} />
               </button>
@@ -380,53 +384,58 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
               href={sheetUrl}
               target="_blank"
               rel="noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow-sm transition whitespace-nowrap"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <FileSpreadsheet className="w-4 h-4" />
               เปิด Firebase Console
             </a>
             <button
               onClick={onClose}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-bold transition cursor-pointer whitespace-nowrap"
+              title="กลับสู่หน้าโมเดล 3D"
             >
-              <X className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 sm:hidden" />
+              <X className="w-4 h-4 hidden sm:inline" />
+              <span className="hidden sm:inline">กลับหน้า 3D</span>
             </button>
           </div>
         </div>
+      </header>
 
-        {/* Toast notification */}
-        {toast && (
-          <div
-            className={`px-4 py-2 text-xs font-bold flex items-center gap-2 flex-shrink-0 ${
-              toast.type === 'ok'
-                ? 'bg-emerald-950/90 text-emerald-200 border-b border-emerald-500/30'
-                : 'bg-rose-950/90 text-rose-200 border-b border-rose-500/30'
-            }`}
-          >
-            {toast.type === 'ok' ? (
-              <CheckCircle className="w-4 h-4 text-emerald-400" />
-            ) : (
-              <AlertTriangle className="w-4 h-4 text-rose-400" />
-            )}
-            <span>{toast.text}</span>
-          </div>
-        )}
+      {/* Toast Notification Bar */}
+      {toast && (
+        <div
+          className={`px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 flex-shrink-0 border-b ${
+            toast.type === 'ok'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border-rose-200'
+          }`}
+        >
+          {toast.type === 'ok' ? (
+            <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+          )}
+          <span>{toast.text}</span>
+        </div>
+      )}
 
-        {/* PIN Gate when not authenticated */}
-        {!isAuthed ? (
-          <div className="p-6 sm:p-10 flex flex-col items-center justify-center space-y-5 overflow-y-auto">
-            <div className="w-16 h-16 rounded-3xl bg-[#1E3A8A]/40 border border-[#FBBF24]/40 text-[#FBBF24] flex items-center justify-center">
-              <Lock className="w-8 h-8" />
-            </div>
-            <div className="text-center space-y-1">
-              <h3 className="text-lg font-black text-white">เข้าสู่ระบบผู้ดูแล (ครูผู้สอน)</h3>
-              <p className="text-xs text-slate-400">
+      {/* PIN Login View (Clean centered white card on airy light canvas) */}
+      {!isAuthed ? (
+        <main className="flex-1 overflow-y-auto bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-100 flex items-center justify-center p-4 sm:p-8">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-9 space-y-6">
+            <div className="text-center space-y-2">
+              <div className="w-16 h-16 mx-auto rounded-2xl bg-[#1E3A8A]/10 border border-[#1E3A8A]/20 text-[#1E3A8A] flex items-center justify-center">
+                <Lock className="w-8 h-8" />
+              </div>
+              <h3 className="text-xl font-black text-slate-900">เข้าสู่ระบบผู้ดูแล (ครูผู้สอน)</h3>
+              <p className="text-xs sm:text-sm text-slate-500">
                 กรอกรหัสผ่าน Admin PIN เพื่อจัดการข้อสอบ เฉลย เวลาเล่น และดูคะแนน (ค่าเริ่มต้น:{' '}
-                <code className="text-amber-300 font-mono">1234</code>)
+                <code className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-mono font-bold">1234</code>)
               </p>
             </div>
 
-            <form onSubmit={handleLogin} className="w-full max-w-xs space-y-3">
+            <form onSubmit={handleLogin} className="space-y-4">
               <input
                 type="password"
                 value={pin}
@@ -435,39 +444,41 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                   setAuthError('');
                 }}
                 placeholder="กรอก Admin PIN"
-                className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-[#FBBF24] focus:outline-none text-center text-lg tracking-[0.35em] font-mono text-white"
+                className="w-full px-4 py-3.5 rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-[#1E3A8A] focus:ring-2 focus:ring-[#1E3A8A]/15 focus:outline-none text-center text-xl tracking-[0.35em] font-mono text-slate-900"
               />
               {authError && (
-                <p className="text-xs text-rose-400 text-center font-medium">{authError}</p>
+                <p className="text-xs text-rose-600 text-center font-semibold bg-rose-50 border border-rose-200 rounded-xl py-2 px-3">
+                  {authError}
+                </p>
               )}
               <button
                 type="submit"
                 disabled={isLoggingIn}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#D97706] to-[#FBBF24] hover:brightness-110 text-slate-950 font-black text-sm flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#D97706] to-[#FBBF24] hover:brightness-105 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-md shadow-amber-500/20 disabled:opacity-60 cursor-pointer transition"
               >
                 {isLoggingIn && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>เข้าสู่หน้าหลังบ้าน</span>
               </button>
             </form>
 
-            {/* Quick Firebase Connection check before login */}
-            <div className="w-full max-w-lg pt-4 border-t border-slate-800 space-y-2 text-center">
-              <p className="text-[11px] text-slate-400">
-                เชื่อมต่อไปยังฐานข้อมูล <strong>Firebase Firestore</strong> (<code>anatomy3d-studio-app</code>)
+            <div className="pt-5 border-t border-slate-200 space-y-2.5 text-center">
+              <p className="text-xs text-slate-500">
+                เชื่อมต่อไปยังฐานข้อมูล <strong className="text-slate-700">Firebase Firestore</strong>{' '}
+                (<code className="text-[#1E3A8A] font-mono">anatomy3d-studio-app</code>)
               </p>
               <button
                 type="button"
                 onClick={handleTestFirebase}
                 disabled={isBusy}
-                className="px-4 py-2 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#1E3A8A]/10 hover:bg-[#1E3A8A]/15 text-[#1E3A8A] text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer transition"
               >
                 {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
                 ทดสอบความเร็ว Firebase Firestore
               </button>
               {pingResult && (
                 <p
-                  className={`text-xs font-medium ${
-                    pingResult.ok ? 'text-emerald-400' : 'text-rose-400'
+                  className={`text-xs font-semibold ${
+                    pingResult.ok ? 'text-emerald-700' : 'text-rose-600'
                   }`}
                 >
                   {pingResult.text}
@@ -475,10 +486,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
               )}
             </div>
           </div>
-        ) : (
-          <>
-            {/* Navigation Tabs */}
-            <div className="flex border-b border-slate-800 bg-slate-900/70 px-3 pt-2 gap-1 overflow-x-auto flex-shrink-0">
+        </main>
+      ) : (
+        <>
+          {/* Clean White Sub-Navigation Tabs Bar */}
+          <nav className="bg-white border-b border-slate-200 flex-shrink-0 shadow-xs">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1 sm:gap-2 overflow-x-auto">
               {[
                 { id: 'questions' as AdminTab, label: `คลังข้อสอบ (${questions.length})`, icon: BookOpen },
                 { id: 'settings' as AdminTab, label: 'ตั้งเวลา & กติกา', icon: Sliders },
@@ -486,48 +499,54 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                 { id: 'connection' as AdminTab, label: 'เชื่อมต่อฐานข้อมูล', icon: Link2 },
               ].map((t) => {
                 const Icon = t.icon;
+                const active = activeTab === t.id;
                 return (
                   <button
                     key={t.id}
                     onClick={() => setActiveTab(t.id)}
-                    className={`px-4 py-2.5 rounded-t-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap border-b-2 transition cursor-pointer ${
-                      activeTab === t.id
-                        ? 'bg-slate-800/90 text-[#FBBF24] border-[#FBBF24]'
-                        : 'text-slate-400 border-transparent hover:text-white hover:bg-slate-800/40'
+                    className={`px-4 py-3.5 text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap border-b-2 transition cursor-pointer ${
+                      active
+                        ? 'text-[#1E3A8A] border-[#D97706] bg-amber-50/40'
+                        : 'text-slate-500 border-transparent hover:text-slate-900 hover:bg-slate-50'
                     }`}
                   >
-                    <Icon className="w-4 h-4" />
+                    <Icon className={`w-4 h-4 ${active ? 'text-[#D97706]' : 'text-slate-400'}`} />
                     <span>{t.label}</span>
                   </button>
                 );
               })}
             </div>
+          </nav>
 
-            {/* Tab Content */}
-            <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+          {/* Spacious Full-Screen Light Content Area */}
+          <main className="flex-1 overflow-y-auto bg-slate-50">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5 pb-12">
               {/* TAB 1: QUESTIONS CRUD */}
               {activeTab === 'questions' && (
                 <>
                   {editingQuestion ? (
                     <form
                       onSubmit={handleSaveQuestion}
-                      className="p-4 sm:p-5 rounded-2xl bg-slate-900/90 border border-slate-700 space-y-4"
+                      className="p-5 sm:p-7 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-5"
                     >
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-bold text-sm text-[#FBBF24]">
-                          {editingQuestion.id ? 'แก้ไขข้อสอบ' : 'เพิ่มข้อสอบใหม่'}
-                        </h3>
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+                        <div>
+                          <h3 className="font-black text-base sm:text-lg text-[#1E3A8A]">
+                            {editingQuestion.id ? 'แก้ไขข้อสอบ' : 'เพิ่มข้อสอบใหม่'}
+                          </h3>
+                          <p className="text-xs text-slate-500">กรอกโจทย์ ตัวเลือก และเลือกคำตอบที่ถูกต้อง</p>
+                        </div>
                         <button
                           type="button"
                           onClick={() => setEditingQuestion(null)}
-                          className="text-xs text-slate-400 hover:text-white cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer transition"
                         >
                           ยกเลิก
                         </button>
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="text-xs font-semibold text-slate-300">โจทย์คำถาม *</label>
+                        <label className="text-xs sm:text-sm font-bold text-slate-700">โจทย์คำถาม *</label>
                         <textarea
                           rows={2}
                           value={editingQuestion.questionTh}
@@ -535,11 +554,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                             setEditingQuestion({ ...editingQuestion, questionTh: e.target.value })
                           }
                           placeholder="พิมพ์คำถามทางกายวิภาคศาสตร์..."
-                          className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none text-xs text-white"
+                          className={inputCls}
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                         {(['A', 'B', 'C', 'D'] as CorrectOptionKey[]).map((key, idx) => {
                           const field = `option${key}` as
                             | 'optionA'
@@ -550,17 +569,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                           return (
                             <div
                               key={key}
-                              className={`p-2.5 rounded-xl border transition ${
+                              className={`p-3.5 rounded-xl border-2 transition ${
                                 isCorrect
-                                  ? 'bg-emerald-950/30 border-emerald-500/60'
-                                  : 'bg-slate-950/60 border-slate-800'
+                                  ? 'bg-emerald-50/70 border-emerald-400'
+                                  : 'bg-slate-50 border-slate-200'
                               }`}
                             >
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="text-[11px] font-bold text-slate-300">
+                              <div className="flex items-center justify-between mb-2">
+                                <label className="text-xs font-bold text-slate-700">
                                   ตัวเลือก {['ก', 'ข', 'ค', 'ง'][idx]} ({key})
                                 </label>
-                                <label className="inline-flex items-center gap-1 text-[11px] text-emerald-300 cursor-pointer">
+                                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 cursor-pointer">
                                   <input
                                     type="radio"
                                     name="correctOption"
@@ -571,7 +590,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                                         correctOption: key,
                                       })
                                     }
-                                    className="accent-emerald-500"
+                                    className="accent-emerald-600 w-4 h-4"
                                   />
                                   เฉลยข้อนี้
                                 </label>
@@ -586,16 +605,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                                   })
                                 }
                                 placeholder={`กรอกตัวเลือก ${key}`}
-                                className="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-xs text-white"
+                                className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 focus:border-[#1E3A8A] focus:outline-none text-sm text-slate-900"
                               />
                             </div>
                           );
                         })}
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-slate-300">อวัยวะเป้าหมาย 3D</label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-slate-700">อวัยวะเป้าหมาย 3D</label>
                           <select
                             value={editingQuestion.targetOrganId}
                             onChange={(e) =>
@@ -604,7 +623,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                                 targetOrganId: e.target.value,
                               })
                             }
-                            className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            className={inputCls}
                           >
                             {anatomicalParts.map((p) => (
                               <option key={p.id} value={p.id}>
@@ -614,8 +633,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                           </select>
                         </div>
 
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-slate-300">เพศที่เกี่ยวข้อง</label>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-slate-700">เพศที่เกี่ยวข้อง</label>
                           <select
                             value={editingQuestion.gender}
                             onChange={(e) =>
@@ -624,7 +643,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                                 gender: e.target.value as QuizGenderScope,
                               })
                             }
-                            className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            className={inputCls}
                           >
                             <option value="both">ใช้ได้ทั้งชาย/หญิง</option>
                             <option value="male">เพศชายเท่านั้น</option>
@@ -632,8 +651,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                           </select>
                         </div>
 
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-slate-300">ความยาก</label>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-slate-700">ความยาก</label>
                           <select
                             value={editingQuestion.difficulty}
                             onChange={(e) =>
@@ -642,7 +661,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                                 difficulty: e.target.value as QuizDifficulty,
                               })
                             }
-                            className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            className={inputCls}
                           >
                             <option value="easy">ง่าย (Easy)</option>
                             <option value="medium">ปานกลาง (Medium)</option>
@@ -650,8 +669,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                           </select>
                         </div>
 
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-slate-300">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-slate-700">
                             เวลาเฉพาะข้อ (วิ, 0=ค่ากลาง)
                           </label>
                           <input
@@ -665,14 +684,14 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                                 timeLimitSec: Math.max(0, Number(e.target.value) || 0),
                               })
                             }
-                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-mono"
+                            className={`${inputCls} font-mono`}
                           />
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-slate-300">คำอธิบายเฉลย</label>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-slate-700">คำอธิบายเฉลย</label>
                           <textarea
                             rows={2}
                             value={editingQuestion.explanationTh}
@@ -683,11 +702,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                               })
                             }
                             placeholder="อธิบายเหตุผลของคำตอบที่ถูกต้อง..."
-                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            className={inputCls}
                           />
                         </div>
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-semibold text-slate-300">เกร็ดน่ารู้ (ไม่บังคับ)</label>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-slate-700">เกร็ดน่ารู้ (ไม่บังคับ)</label>
                           <textarea
                             rows={2}
                             value={editingQuestion.funFactTh}
@@ -698,13 +717,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                               })
                             }
                             placeholder="ข้อเท็จจริงทางการแพทย์เพิ่มเติม..."
-                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                            className={inputCls}
                           />
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                        <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200">
+                        <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={editingQuestion.active}
@@ -714,22 +733,22 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                                 active: e.target.checked,
                               })
                             }
-                            className="accent-emerald-500 w-4 h-4"
+                            className="accent-emerald-600 w-4 h-4 rounded"
                           />
                           เปิดใช้งานข้อสอบนี้
                         </label>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2.5">
                           <button
                             type="button"
                             onClick={() => setEditingQuestion(null)}
-                            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold cursor-pointer"
+                            className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer transition"
                           >
                             ยกเลิก
                           </button>
                           <button
                             type="submit"
                             disabled={isBusy}
-                            className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#D97706] to-[#FBBF24] text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#D97706] to-[#FBBF24] hover:brightness-105 text-slate-950 text-sm font-black flex items-center gap-2 shadow-md shadow-amber-500/20 disabled:opacity-60 cursor-pointer transition"
                           >
                             {isBusy ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -743,15 +762,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                     </form>
                   ) : (
                     <>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="relative flex-1 min-w-[200px]">
-                          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="relative flex-1 min-w-[220px] max-w-lg">
+                          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                           <input
                             type="text"
                             value={qSearch}
                             onChange={(e) => setQSearch(e.target.value)}
                             placeholder="ค้นหาคำถาม หรือชื่ออวัยวะ..."
-                            className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:border-sky-500 focus:outline-none"
+                            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1E3A8A] focus:ring-2 focus:ring-[#1E3A8A]/15 focus:outline-none shadow-xs"
                           />
                         </div>
                         <div className="flex items-center gap-2">
@@ -759,7 +778,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                             <button
                               onClick={handleSeedDefaults}
                               disabled={isBusy}
-                              className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 disabled:opacity-60 cursor-pointer"
+                              className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-bold text-[#1E3A8A] disabled:opacity-60 cursor-pointer shadow-xs"
                             >
                               เติมข้อสอบเริ่มต้น 8 ข้อ
                             </button>
@@ -771,7 +790,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                                 order: questions.length + 1,
                               })
                             }
-                            className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#D97706] to-[#FBBF24] text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#D97706] to-[#FBBF24] hover:brightness-105 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-md shadow-amber-500/20 cursor-pointer whitespace-nowrap"
                           >
                             <Plus className="w-4 h-4" />
                             เพิ่มข้อสอบใหม่
@@ -779,73 +798,71 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                         </div>
                       </div>
 
-                      <div className="space-y-2">
+                      <div className="grid grid-cols-1 gap-3">
                         {filteredQuestions.map((q, idx) => (
                           <div
                             key={q.id}
-                            className={`p-3.5 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                              q.active
-                                ? 'bg-slate-900/80 border-slate-700/80'
-                                : 'bg-slate-900/40 border-slate-800 opacity-60'
+                            className={`p-4 sm:p-5 rounded-2xl border bg-white shadow-xs transition flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:shadow-md ${
+                              q.active ? 'border-slate-200' : 'border-slate-200 opacity-60 bg-slate-50'
                             }`}
                           >
-                            <div className="space-y-1 min-w-0 flex-1">
+                            <div className="space-y-1.5 min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-2 py-0.5 rounded-md bg-slate-800 font-mono text-[10px] font-bold text-sky-300">
+                                <span className="px-2.5 py-0.5 rounded-lg bg-[#1E3A8A]/10 font-mono text-xs font-bold text-[#1E3A8A]">
                                   #{idx + 1}
                                 </span>
-                                <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
+                                <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
                                   เฉลย: {q.correctOption}
                                 </span>
-                                <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 text-[10px] font-mono">
+                                <span className="px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-mono">
                                   {q.targetOrganId}
                                 </span>
                                 {q.timeLimitSec > 0 && (
-                                  <span className="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[10px] font-mono">
+                                  <span className="px-2.5 py-0.5 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-xs font-mono">
                                     ⏱ {q.timeLimitSec}วิ
                                   </span>
                                 )}
                               </div>
-                              <p className="text-xs sm:text-sm font-bold text-white leading-snug">
+                              <p className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
                                 {q.questionTh}
                               </p>
-                              <p className="text-[11px] text-slate-400 truncate">
-                                A: {q.optionA} | B: {q.optionB} | C: {q.optionC} | D: {q.optionD}
+                              <p className="text-xs text-slate-500 truncate">
+                                A: {q.optionA} &nbsp;|&nbsp; B: {q.optionB} &nbsp;|&nbsp; C: {q.optionC} &nbsp;|&nbsp; D: {q.optionD}
                               </p>
                             </div>
 
-                            <div className="flex items-center gap-1.5 flex-shrink-0">
+                            <div className="flex items-center gap-2 flex-shrink-0">
                               <button
                                 onClick={() => handleToggleActive(q)}
                                 disabled={isBusy}
-                                className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${
                                   q.active
-                                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
-                                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
+                                    : 'bg-slate-100 text-slate-500 border-slate-300 hover:bg-slate-200'
                                 }`}
                               >
                                 {q.active ? 'เปิดใช้' : 'ปิดไว้'}
                               </button>
                               <button
                                 onClick={() => setEditingQuestion(q)}
-                                className="p-2 rounded-lg bg-slate-800 hover:bg-sky-500/20 text-sky-300 border border-slate-700 cursor-pointer"
+                                className="p-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#1E3A8A] border border-blue-200 cursor-pointer transition"
                                 title="แก้ไข"
                               >
-                                <Pencil className="w-3.5 h-3.5" />
+                                <Pencil className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => handleDeleteQuestion(q)}
                                 disabled={isBusy}
-                                className="p-2 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400 border border-slate-700 cursor-pointer"
+                                className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 cursor-pointer transition"
                                 title="ลบ"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" />
                               </button>
                             </div>
                           </div>
                         ))}
                         {filteredQuestions.length === 0 && (
-                          <div className="p-8 text-center text-xs text-slate-400 bg-slate-900/40 rounded-2xl border border-dashed border-slate-700">
+                          <div className="p-12 text-center text-sm text-slate-500 bg-white rounded-2xl border border-dashed border-slate-300">
                             ไม่พบข้อสอบที่ตรงกับเงื่อนไข
                           </div>
                         )}
@@ -857,25 +874,28 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
 
               {/* TAB 2: TIMER & QUIZ SETTINGS */}
               {activeTab === 'settings' && (
-                <form onSubmit={handleSaveSettings} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <form
+                  onSubmit={handleSaveSettings}
+                  className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-7 space-y-5"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-200">ชื่อหัวข้อแบบทดสอบ</label>
+                      <label className="text-xs sm:text-sm font-bold text-slate-700">ชื่อหัวข้อแบบทดสอบ</label>
                       <input
                         type="text"
                         value={settings.quizTitle}
                         onChange={(e) => setSettings({ ...settings, quizTitle: e.target.value })}
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                        className={inputCls}
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-200">สถานะการเปิดสอบ</label>
+                      <label className="text-xs sm:text-sm font-bold text-slate-700">สถานะการเปิดสอบ</label>
                       <select
                         value={settings.isQuizOpen ? 'open' : 'closed'}
                         onChange={(e) =>
                           setSettings({ ...settings, isQuizOpen: e.target.value === 'open' })
                         }
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                        className={inputCls}
                       >
                         <option value="open">🟢 เปิดให้นักเรียนเข้าทำแบบทดสอบ</option>
                         <option value="closed">🔴 ปิดรับคำตอบชั่วคราว</option>
@@ -884,27 +904,27 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-200">ข้อความต้อนรับก่อนเริ่มทำ</label>
+                    <label className="text-xs sm:text-sm font-bold text-slate-700">ข้อความต้อนรับก่อนเริ่มทำ</label>
                     <textarea
                       rows={2}
                       value={settings.welcomeMessage}
                       onChange={(e) =>
                         setSettings({ ...settings, welcomeMessage: e.target.value })
                       }
-                      className="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                      className={inputCls}
                     />
                   </div>
 
                   {/* Timer Settings Highlight Card */}
-                  <div className="p-4 rounded-2xl bg-[#1E3A8A]/20 border border-sky-500/40 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-black text-sky-300">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-3.5">
+                    <div className="flex items-center gap-2 text-sm font-black text-[#1E3A8A]">
                       <Clock className="w-4 h-4" />
                       <span>ตั้งค่าเวลาเล่น (Timer Settings)</span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-300">โหมดการจับเวลา</label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-700">โหมดการจับเวลา</label>
                         <select
                           value={settings.timerMode}
                           onChange={(e) =>
@@ -913,7 +933,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                               timerMode: e.target.value as QuizTimerMode,
                             })
                           }
-                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                          className={inputCls}
                         >
                           <option value="per_question">จับเวลาต่อข้อ (แนะนำ)</option>
                           <option value="total">จับเวลารวมทั้งชุด</option>
@@ -921,8 +941,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                         </select>
                       </div>
 
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-300">เวลาต่อข้อ (วินาที)</label>
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-700">เวลาต่อข้อ (วินาที)</label>
                         <input
                           type="number"
                           min={5}
@@ -934,12 +954,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                               timePerQuestionSec: Math.max(5, Number(e.target.value) || 25),
                             })
                           }
-                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
+                          className={`${inputCls} font-mono`}
                         />
                       </div>
 
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-semibold text-slate-300">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-700">
                           เวลารวมทั้งชุด (วินาที)
                         </label>
                         <input
@@ -953,16 +973,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                               totalTimeSec: Math.max(30, Number(e.target.value) || 300),
                             })
                           }
-                          className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
+                          className={`${inputCls} font-mono`}
                         />
                       </div>
                     </div>
                   </div>
 
                   {/* Quiz Rules */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold text-slate-300">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs sm:text-sm font-bold text-slate-700">
                         จำนวนข้อสอบต่อรอบ (0 = ใช้ทั้งหมด)
                       </label>
                       <input
@@ -976,11 +996,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                             questionLimit: Math.max(0, Number(e.target.value) || 0),
                           })
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
+                        className={`${inputCls} font-mono`}
                       />
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold text-slate-300">เกณฑ์ผ่านร้อยละ (%)</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs sm:text-sm font-bold text-slate-700">เกณฑ์ผ่านร้อยละ (%)</label>
                       <input
                         type="number"
                         min={1}
@@ -992,12 +1012,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                             passPercentage: Math.max(1, Math.min(100, Number(e.target.value) || 60)),
                           })
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
+                        className={`${inputCls} font-mono`}
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {[
                       { key: 'shuffleQuestions' as const, label: 'สุ่มลำดับข้อสอบทุกครั้งที่เล่น' },
                       { key: 'shuffleOptions' as const, label: 'สุ่มสลับตัวเลือก ก-ง ทุกข้อ' },
@@ -1006,7 +1026,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                     ].map((opt) => (
                       <label
                         key={opt.key}
-                        className="p-3 rounded-xl bg-slate-900/80 border border-slate-700 flex items-center gap-2.5 text-xs cursor-pointer hover:border-sky-500/40"
+                        className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3 text-sm font-medium text-slate-800 cursor-pointer hover:border-[#1E3A8A]/40 hover:bg-blue-50/40 transition"
                       >
                         <input
                           type="checkbox"
@@ -1014,15 +1034,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                           onChange={(e) =>
                             setSettings({ ...settings, [opt.key]: e.target.checked })
                           }
-                          className="accent-sky-500 w-4 h-4"
+                          className="accent-[#1E3A8A] w-4 h-4"
                         />
                         <span>{opt.label}</span>
                       </label>
                     ))}
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-700 space-y-2">
-                    <label className="text-xs font-bold text-amber-300 block">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-2">
+                    <label className="text-xs sm:text-sm font-bold text-amber-900 block">
                       เปลี่ยนรหัสผ่าน Admin PIN (เว้นว่างหากไม่ต้องการเปลี่ยน)
                     </label>
                     <input
@@ -1030,15 +1050,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                       value={newAdminPin}
                       onChange={(e) => setNewAdminPin(e.target.value)}
                       placeholder="PIN ใหม่อย่างน้อย 4 ตัวอักษร"
-                      className="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
+                      className="w-full sm:w-72 px-3.5 py-2.5 rounded-xl bg-white border border-amber-300 text-sm font-mono text-slate-900 focus:border-[#D97706] focus:outline-none"
                     />
                   </div>
 
-                  <div className="flex justify-end">
+                  <div className="flex justify-end pt-2">
                     <button
                       type="submit"
                       disabled={isBusy}
-                      className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#D97706] to-[#FBBF24] text-slate-950 font-black text-xs flex items-center gap-2 disabled:opacity-60 cursor-pointer shadow-lg shadow-amber-500/20"
+                      className="px-7 py-3 rounded-xl bg-gradient-to-r from-[#D97706] to-[#FBBF24] hover:brightness-105 text-slate-950 font-black text-sm flex items-center gap-2 disabled:opacity-60 cursor-pointer shadow-md shadow-amber-500/20"
                     >
                       {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                       บันทึกการตั้งค่าทั้งหมด
@@ -1049,101 +1069,101 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
 
               {/* TAB 3: SCORES & LEADERBOARD */}
               {activeTab === 'scores' && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700">
-                      <span className="text-[11px] text-slate-400 block">ผู้เข้าทำทั้งหมด</span>
-                      <span className="text-xl font-black text-sky-300 font-mono">{scoreStats.count}</span>
+                <div className="space-y-5">
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                      <span className="text-xs font-semibold text-slate-500 block">ผู้เข้าทำทั้งหมด</span>
+                      <span className="text-2xl sm:text-3xl font-black text-[#1E3A8A] font-mono">{scoreStats.count}</span>
                     </div>
-                    <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700">
-                      <span className="text-[11px] text-slate-400 block">คะแนนเฉลี่ย</span>
-                      <span className="text-xl font-black text-amber-300 font-mono">{scoreStats.avgPct}%</span>
+                    <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                      <span className="text-xs font-semibold text-slate-500 block">คะแนนเฉลี่ย</span>
+                      <span className="text-2xl sm:text-3xl font-black text-[#D97706] font-mono">{scoreStats.avgPct}%</span>
                     </div>
-                    <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700">
-                      <span className="text-[11px] text-slate-400 block">คะแนนสูงสุด</span>
-                      <span className="text-xl font-black text-emerald-300 font-mono">{scoreStats.maxPct}%</span>
+                    <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                      <span className="text-xs font-semibold text-slate-500 block">คะแนนสูงสุด</span>
+                      <span className="text-2xl sm:text-3xl font-black text-emerald-600 font-mono">{scoreStats.maxPct}%</span>
                     </div>
-                    <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700">
-                      <span className="text-[11px] text-slate-400 block">อัตราสอบผ่าน</span>
-                      <span className="text-xl font-black text-indigo-300 font-mono">{scoreStats.passRate}%</span>
+                    <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                      <span className="text-xs font-semibold text-slate-500 block">อัตราสอบผ่าน</span>
+                      <span className="text-2xl sm:text-3xl font-black text-indigo-600 font-mono">{scoreStats.passRate}%</span>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="relative flex-1 min-w-[200px]">
-                      <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="relative flex-1 min-w-[220px] max-w-lg">
+                      <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                       <input
                         type="text"
                         value={scoreSearch}
                         onChange={(e) => setScoreSearch(e.target.value)}
                         placeholder="ค้นหาชื่อนักเรียน หรือชั้น/ห้อง..."
-                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:border-[#1E3A8A] focus:outline-none shadow-xs"
                       />
                     </div>
                     <div className="flex items-center gap-2">
                       <button
                         onClick={() => exportScoresToCsv(scores)}
                         disabled={scores.length === 0}
-                        className="px-3.5 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer shadow-sm"
                       >
-                        <Download className="w-3.5 h-3.5" />
+                        <Download className="w-4 h-4" />
                         ส่งออก CSV (Excel)
                       </button>
                       <button
                         onClick={handleClearScores}
                         disabled={scores.length === 0 || isBusy}
-                        className="px-3.5 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                        className="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs sm:text-sm font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                         ล้างคะแนน
                       </button>
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto rounded-2xl border border-slate-800">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-900 text-slate-300 uppercase text-[11px]">
+                  <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-slate-100 text-slate-600 uppercase text-xs border-b border-slate-200">
                         <tr>
-                          <th className="px-3 py-2.5">ชื่อ-สกุล</th>
-                          <th className="px-3 py-2.5">ชั้น/ห้อง</th>
-                          <th className="px-3 py-2.5">เลขที่</th>
-                          <th className="px-3 py-2.5 text-center">คะแนน</th>
-                          <th className="px-3 py-2.5 text-center">ผล</th>
-                          <th className="px-3 py-2.5 text-center">เวลา</th>
-                          <th className="px-3 py-2.5">วันเวลา</th>
+                          <th className="px-4 py-3 font-bold">ชื่อ-สกุล</th>
+                          <th className="px-4 py-3 font-bold">ชั้น/ห้อง</th>
+                          <th className="px-4 py-3 font-bold">เลขที่</th>
+                          <th className="px-4 py-3 font-bold text-center">คะแนน</th>
+                          <th className="px-4 py-3 font-bold text-center">ผล</th>
+                          <th className="px-4 py-3 font-bold text-center">เวลา</th>
+                          <th className="px-4 py-3 font-bold">วันเวลา</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800 bg-slate-950/70">
+                      <tbody className="divide-y divide-slate-200 bg-white">
                         {filteredScores.map((r) => (
-                          <tr key={r.id} className="hover:bg-slate-900/60">
-                            <td className="px-3 py-2 font-semibold text-white">{r.studentName}</td>
-                            <td className="px-3 py-2 text-slate-300">{r.studentClass}</td>
-                            <td className="px-3 py-2 font-mono text-slate-400">{r.studentNo}</td>
-                            <td className="px-3 py-2 text-center font-mono font-bold text-amber-300">
+                          <tr key={r.id} className="hover:bg-slate-50 transition">
+                            <td className="px-4 py-3 font-bold text-slate-900">{r.studentName}</td>
+                            <td className="px-4 py-3 text-slate-600">{r.studentClass}</td>
+                            <td className="px-4 py-3 font-mono text-slate-500">{r.studentNo}</td>
+                            <td className="px-4 py-3 text-center font-mono font-bold text-[#1E3A8A]">
                               {r.score}/{r.total} ({r.percentage}%)
                             </td>
-                            <td className="px-3 py-2 text-center">
+                            <td className="px-4 py-3 text-center">
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
                                   r.passed
-                                    ? 'bg-emerald-500/20 text-emerald-300'
-                                    : 'bg-rose-500/20 text-rose-300'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-rose-100 text-rose-700'
                                 }`}
                               >
                                 {r.passed ? 'ผ่าน' : 'ไม่ผ่าน'}
                               </span>
                             </td>
-                            <td className="px-3 py-2 text-center font-mono text-slate-300">
+                            <td className="px-4 py-3 text-center font-mono text-slate-600">
                               {r.timeUsedSec}วิ
                             </td>
-                            <td className="px-3 py-2 text-slate-400 whitespace-nowrap">
+                            <td className="px-4 py-3 text-slate-500 whitespace-nowrap text-xs">
                               {r.timestamp ? new Date(r.timestamp).toLocaleString('th-TH') : '-'}
                             </td>
                           </tr>
                         ))}
                         {filteredScores.length === 0 && (
                           <tr>
-                            <td colSpan={7} className="px-3 py-8 text-center text-slate-500">
+                            <td colSpan={7} className="px-4 py-12 text-center text-slate-400">
                               ยังไม่มีประวัติคะแนนผู้เข้าทดสอบ
                             </td>
                           </tr>
@@ -1156,31 +1176,31 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
 
               {/* TAB 4: FIREBASE FIRESTORE & SHEETS MIGRATION */}
               {activeTab === 'connection' && (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-slate-900/90 border border-emerald-500/40 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-5">
+                  <div className="p-5 sm:p-6 rounded-2xl bg-white border border-emerald-200 shadow-sm space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                          <Database className="w-4 h-4 text-emerald-400" />
+                        <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                          <Database className="w-5 h-5 text-emerald-600" />
                           ฐานข้อมูลหลัก: Firebase Firestore (ความเร็วสูง)
                         </h3>
-                        <p className="text-[11px] text-slate-400">
-                          โปรเจกต์: <code className="text-emerald-300">anatomy3d-studio-app</code> • Cloud Firestore (Native)
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          โปรเจกต์: <code className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 font-mono font-bold">anatomy3d-studio-app</code> • Cloud Firestore (Native)
                         </p>
                       </div>
                       <button
                         onClick={handleTestFirebase}
                         disabled={isBusy}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                        className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer whitespace-nowrap shadow-sm"
                       >
-                        {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
+                        {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
                         ทดสอบความเร็ว
                       </button>
                     </div>
                     {pingResult && (
                       <p
-                        className={`text-xs font-semibold ${
-                          pingResult.ok ? 'text-emerald-400' : 'text-rose-400'
+                        className={`text-xs sm:text-sm font-semibold ${
+                          pingResult.ok ? 'text-emerald-700' : 'text-rose-600'
                         }`}
                       >
                         {pingResult.text}
@@ -1188,23 +1208,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                     )}
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-900/90 border border-slate-700 space-y-3">
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Link2 className="w-4 h-4 text-sky-400" />
+                  <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+                    <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                      <Link2 className="w-4 h-4 text-[#1E3A8A]" />
                       นำเข้าข้อสอบจาก Google Sheets เดิม (คลิกเดียว)
                     </h3>
-                    <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2.5">
                       <input
                         type="url"
                         value={gasUrlInput}
                         onChange={(e) => setGasUrlInput(e.target.value)}
                         placeholder="https://script.google.com/macros/s/.../exec"
-                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none text-xs font-mono text-white"
+                        className={`${inputCls} flex-1 font-mono`}
                       />
                       <button
                         onClick={handleImportFromSheets}
                         disabled={isBusy}
-                        className="px-5 py-2.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                        className="px-5 py-2.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-800 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer whitespace-nowrap shadow-sm"
                       >
                         {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                         นำเข้าเข้า Firebase
@@ -1212,44 +1232,44 @@ export const AdminModal: React.FC<AdminModalProps> = ({ isOpen, onClose }) => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <a
                       href={FIREBASE_CONSOLE_URL}
                       target="_blank"
                       rel="noreferrer"
-                      className="p-4 rounded-2xl bg-amber-950/30 hover:bg-amber-950/50 border border-amber-500/30 flex items-center justify-between transition"
+                      className="p-5 rounded-2xl bg-white hover:bg-amber-50 border border-amber-200 shadow-sm flex items-center justify-between transition"
                     >
                       <div>
-                        <span className="text-xs font-bold text-amber-300 block">Firebase Firestore Console</span>
-                        <span className="text-[11px] text-slate-400">anatomy3d-studio-app</span>
+                        <span className="text-sm font-bold text-amber-800 block">Firebase Firestore Console</span>
+                        <span className="text-xs text-slate-500">anatomy3d-studio-app</span>
                       </div>
-                      <ExternalLink className="w-4 h-4 text-amber-400" />
+                      <ExternalLink className="w-4 h-4 text-amber-600" />
                     </a>
                     <a
                       href={SPREADSHEET_URL}
                       target="_blank"
                       rel="noreferrer"
-                      className="p-4 rounded-2xl bg-emerald-950/30 hover:bg-emerald-950/50 border border-emerald-500/30 flex items-center justify-between transition"
+                      className="p-5 rounded-2xl bg-white hover:bg-emerald-50 border border-emerald-200 shadow-sm flex items-center justify-between transition"
                     >
                       <div>
-                        <span className="text-xs font-bold text-emerald-300 block">Google Sheets (สำรองเดิม)</span>
-                        <span className="text-[11px] text-slate-400">Questions / Settings / Scores</span>
+                        <span className="text-sm font-bold text-emerald-800 block">Google Sheets (สำรองเดิม)</span>
+                        <span className="text-xs text-slate-500">Questions / Settings / Scores</span>
                       </div>
-                      <ExternalLink className="w-4 h-4 text-emerald-400" />
+                      <ExternalLink className="w-4 h-4 text-emerald-600" />
                     </a>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-1.5 text-xs text-slate-300 leading-relaxed">
-                    <h4 className="font-bold text-[#FBBF24]">หมายเหตุการใช้งาน</h4>
-                    <p>• หากกดทดสอบแล้วขึ้นแจ้งเตือนว่ายังไม่ได้เปิดใช้ Firestore API ให้กดเปิดที่ลิงก์ <a href={FIRESTORE_ENABLE_URL} target="_blank" rel="noreferrer" className="text-sky-400 underline">เปิดใช้งาน Firestore API</a> แล้วกลับมาลองอีกครั้ง</p>
+                  <div className="p-5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-1.5 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                    <h4 className="font-bold text-[#1E3A8A]">หมายเหตุการใช้งาน</h4>
+                    <p>• หากกดทดสอบแล้วขึ้นแจ้งเตือนว่ายังไม่ได้เปิดใช้ Firestore API ให้กดเปิดที่ลิงก์ <a href={FIRESTORE_ENABLE_URL} target="_blank" rel="noreferrer" className="text-[#1E3A8A] font-semibold underline">เปิดใช้งาน Firestore API</a> แล้วกลับมาลองอีกครั้ง</p>
                     <p>• แท็บ <strong>ผลคะแนน</strong> มีปุ่ม <strong>ส่งออก CSV (Excel)</strong> สำหรับดาวน์โหลดคะแนนนักเรียนเป็นภาษาไทยไปใช้ใน Excel/Google Sheets ได้ทุกเมื่อ</p>
                   </div>
                 </div>
               )}
             </div>
-          </>
-        )}
-      </div>
+          </main>
+        </>
+      )}
     </div>
   );
 };
