@@ -603,6 +603,7 @@ interface ModelFileSpec {
   label: string;
   isFemale: boolean;
   isSkinShell?: boolean;
+  isHairShell?: boolean;
   loadGroup: LoadGroup;
   scaleFactor?: number;
   metricOffset: [number, number, number];
@@ -613,9 +614,10 @@ const SCENE_SCALE = 2.9;
 const CENTER_Y_METERS = 0.86;
 
 // Priority order + Lazy Loading:
-// Only 'core' (~12.7 MB) loads at boot! Heavy 'muscular' (11.4 MB), 'nervous' (8.1 MB), and 'female' (4.6 MB) load on demand!
+// Only 'core' (~6.8 MB after decimation!) loads at boot! Heavy 'muscular', 'nervous', and 'female' load on demand!
 const MODEL_FILES: ModelFileSpec[] = [
   { file: 'skin_male.glb', label: 'ผิวหนังเพศชาย (NIH HRA)', isFemale: false, isSkinShell: true, loadGroup: 'core', scaleFactor: 1.0, metricOffset: [0, 0, 0] },
+  { file: 'hair_male.glb', label: 'ทรงผมเพศชาย', isFemale: false, isHairShell: true, loadGroup: 'core', scaleFactor: 1.0, metricOffset: [0, 0, 0] },
   { file: 'skeletal_male.glb', label: 'โครงกระดูกแกนและรยางค์', isFemale: false, loadGroup: 'core', metricOffset: [0, 0, 0] },
   { file: 'reproductive_male.glb', label: 'ระบบสืบพันธุ์เพศชาย', isFemale: false, loadGroup: 'core', metricOffset: [0, 0, 0] },
   { file: 'digestive_male.glb', label: 'ระบบทางเดินอาหาร', isFemale: false, loadGroup: 'core', metricOffset: [0, 0, 0] },
@@ -625,8 +627,9 @@ const MODEL_FILES: ModelFileSpec[] = [
   { file: 'lymphatic_male.glb', label: 'ม้ามและระบบน้ำเหลือง', isFemale: false, loadGroup: 'core', metricOffset: [0, 0, 0] },
   { file: 'visceral_male.glb', label: 'อวัยวะภายในส่วนคอหอย', isFemale: false, loadGroup: 'core', metricOffset: [0, 0, 0] },
   { file: 'cardiovascular_male.glb', label: 'หัวใจและหลอดเลือด', isFemale: false, loadGroup: 'core', metricOffset: [0, 0, 0] },
-  // On-demand Female Bundle (~4.5 MB)
+  // On-demand Female Bundle
   { file: 'skin_female.glb', label: 'ผิวหนังเพศหญิง (NIH HRA)', isFemale: true, isSkinShell: true, loadGroup: 'female', scaleFactor: 1.0, metricOffset: [0, 0, 0] },
+  { file: 'hair_female.glb', label: 'ทรงผมเพศหญิง', isFemale: true, isHairShell: true, loadGroup: 'female', scaleFactor: 1.0, metricOffset: [0, 0, 0] },
   { file: 'skeletal_female.glb', label: 'กระดูกเชิงกรานเพศหญิง', isFemale: true, loadGroup: 'female', scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
   { file: 'reproductive_female.glb', label: 'ระบบสืบพันธุ์เพศหญิง', isFemale: true, loadGroup: 'female', scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
   { file: 'integumentary_female.glb', label: 'ต่อมน้ำนมและท่อน้ำนม', isFemale: true, loadGroup: 'female', scaleFactor: 1.0, metricOffset: [0.006, 0.810, 0.060] },
@@ -766,7 +769,7 @@ export function buildAnatomyScene(
     if (disposed || loadedFilesSet.has(spec.file) || inFlightFilesSet.has(spec.file)) return;
     inFlightFilesSet.add(spec.file);
     try {
-      const { file, isFemale, isSkinShell, scaleFactor = 1.0, metricOffset } = spec;
+      const { file, isFemale, isSkinShell, isHairShell, scaleFactor = 1.0, metricOffset } = spec;
       const gltf = await loadWithRetry(`/models/${file}`);
       if (disposed) return;
 
@@ -781,6 +784,50 @@ export function buildAnatomyScene(
       );
       model.updateMatrixWorld(true);
       anatomyRoot.updateMatrixWorld(true);
+
+      // Special path for fitted sculpted 3D Male/Female hair shells
+      if (isHairShell) {
+        const meshes: THREE.Mesh[] = [];
+        model.traverse((child: THREE.Object3D) => {
+          if (child instanceof THREE.Mesh) meshes.push(child);
+        });
+        const hairOrgan: ManifestOrganInfo = {
+          organ_id: isFemale ? 'vh_f_hair' : 'vh_m_hair',
+          name_en: isFemale ? 'Scalp Hair (Female)' : 'Scalp Hair (Male)',
+          ta2_latin: 'Capilli',
+          system: 'integumentary',
+          mesh_file: file,
+          node: isFemale ? 'Hair_FEMALE' : 'Hair_MALE',
+          path: ['Integumentary System', isFemale ? 'Female Reference Body' : 'Male Reference Body'],
+        };
+        for (const mesh of meshes) {
+          if (mesh.geometry && !mesh.geometry.attributes.normal) {
+            mesh.geometry.computeVertexNormals();
+          }
+          mesh.material = new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#ffffff'),
+            vertexColors: Boolean(mesh.geometry?.attributes.color),
+            roughness: 0.44,
+            metalness: 0.08,
+            envMapIntensity: 0.42,
+            side: THREE.DoubleSide,
+          });
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          systemGroups.integumentary.attach(mesh);
+          registerMeshPart(
+            mesh,
+            hairOrgan,
+            'integumentary',
+            'integumentary',
+            new THREE.Vector3(0, 0.25, 0.65),
+            isFemale ? 'female' : 'male'
+          );
+        }
+        loadedFilesSet.add(file);
+        failedFilesSet.delete(file);
+        return;
+      }
 
       // Special path for seamless continuous NIH Visible Human Male/Female skin shells
       if (isSkinShell) {
@@ -900,8 +947,8 @@ export function buildAnatomyScene(
 
     const exec = async () => {
       try {
-        const needsMale = pending.some((s) => !s.isFemale && !s.isSkinShell);
-        const needsFemale = pending.some((s) => s.isFemale && !s.isSkinShell);
+        const needsMale = pending.some((s) => !s.isFemale && !s.isSkinShell && !s.isHairShell);
+        const needsFemale = pending.some((s) => s.isFemale && !s.isSkinShell && !s.isHairShell);
         const manifestJobs: Promise<void>[] = [];
 
         if (needsMale && !cachedMaleOrgans) {

@@ -53,7 +53,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [loadProgress, setLoadProgress] = useState<{ loaded: number; total: number; label?: string }>({
     loaded: 0,
-    total: 10,
+    total: 11,
   });
   const [isLoaded, setIsLoaded] = useState(false);
   const [failedFiles, setFailedFiles] = useState<string[]>([]);
