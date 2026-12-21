@@ -247,12 +247,15 @@ function getOrCreateSharedMaterial(
 
   const shift = bucket === 0 ? -0.025 : bucket === 1 ? 0 : 0.025;
   const color = varyColor(style.color, `${key}_v`, 0.01 + Math.abs(shift), 0.015);
+  // Solid closed systems (bones, muscles, vessels) use FrontSide to cut GPU fragment shading in half!
+  const isClosedSolid =
+    targetSystem === 'skeletal' || targetSystem === 'muscular' || targetSystem === 'circulatory';
   const mat = new THREE.MeshStandardMaterial({
     color,
     roughness: style.roughness,
     metalness: style.metalness,
     envMapIntensity: style.envMapIntensity,
-    side: THREE.DoubleSide,
+    side: isClosedSolid ? THREE.FrontSide : THREE.DoubleSide,
     polygonOffset: style.polygonOffset,
     polygonOffsetFactor: style.polygonOffset ? -1 : 0,
     polygonOffsetUnits: style.polygonOffset ? -1 : 0,

@@ -118,37 +118,38 @@ export const App: React.FC = () => {
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-slate-950 text-slate-100 flex flex-col font-sans select-none">
       {/* Top Navigation Bar */}
-      <header className="absolute top-0 left-0 right-0 z-40 px-4 py-3 bg-gradient-to-b from-slate-950/95 via-slate-950/80 to-transparent flex items-center justify-between pointer-events-none">
+      <header className="absolute top-0 left-0 right-0 z-40 px-3 sm:px-4 py-2.5 sm:py-3 bg-gradient-to-b from-slate-950/95 via-slate-950/80 to-transparent flex items-center justify-between gap-2 pointer-events-none">
         {/* Brand / Logo */}
-        <div className="flex items-center gap-3 pointer-events-auto">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/25 border border-sky-400/30">
-            <Activity className="w-6 h-6 animate-pulse" />
+        <div className="flex items-center gap-2.5 pointer-events-auto flex-shrink-0 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/25 border border-sky-400/30 flex-shrink-0">
+            <Activity className="w-5 h-5 sm:w-6 sm:h-6 animate-pulse" />
           </div>
-          <div>
-            <h1 className="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-2">
-              3D Anatomy Studio
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-medium border border-sky-500/30">
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-lg font-black tracking-tight text-white flex items-center gap-1.5 whitespace-nowrap">
+              <span className="hidden sm:inline">3D Anatomy Studio</span>
+              <span className="sm:hidden">Anatomy 3D</span>
+              <span className="hidden lg:inline text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-medium border border-sky-500/30 whitespace-nowrap">
                 เพื่อการสอน
               </span>
             </h1>
-            <p className="text-[11px] text-slate-400 hidden sm:block">
+            <p className="text-[11px] text-slate-400 hidden lg:block whitespace-nowrap">
               ระบบกายวิภาคศาสตร์ 3 มิติ • ละเอียด ครบ 6 ระบบอวัยวะ
             </p>
           </div>
         </div>
 
         {/* Center: Search Bar */}
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto flex-1 max-w-xs md:max-w-sm min-w-0">
           <SearchBar onSelectPart={handleSelectPart} />
         </div>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto flex-shrink-0">
           {/* Quick Gender Switcher in Header */}
-          <div className="flex items-center p-1 rounded-xl bg-slate-900/90 border border-slate-700/80 backdrop-blur-md">
+          <div className="flex items-center p-1 rounded-xl bg-slate-900/90 border border-slate-700/80">
             <button
               onClick={() => handleChangeGender('male')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+              className={`px-2 sm:px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
                 gender === 'male'
                   ? 'bg-sky-500 text-slate-950 shadow-sm'
                   : 'text-slate-400 hover:text-white'
@@ -156,11 +157,11 @@ export const App: React.FC = () => {
               title="สลับเป็นสรีระเพศชาย (Male Anatomy)"
             >
               <span>♂</span>
-              <span className="hidden md:inline">ชาย</span>
+              <span className="hidden xl:inline">ชาย</span>
             </button>
             <button
               onClick={() => handleChangeGender('female')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+              className={`px-2 sm:px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
                 gender === 'female'
                   ? 'bg-pink-500 text-white shadow-sm'
                   : 'text-slate-400 hover:text-white'
@@ -168,22 +169,22 @@ export const App: React.FC = () => {
               title="สลับเป็นสรีระเพศหญิง (Female Anatomy)"
             >
               <span>♀</span>
-              <span className="hidden md:inline">หญิง</span>
+              <span className="hidden xl:inline">หญิง</span>
             </button>
           </div>
 
           <button
             onClick={() => setIsHelpOpen(true)}
-            className="p-2 sm:px-3 sm:py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 backdrop-blur-md transition-all"
+            className="p-2 lg:px-3 lg:py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer"
             title="วิธีใช้งานและการควบคุม"
           >
-            <HelpCircle className="w-4 h-4 text-sky-400" />
-            <span className="hidden sm:inline">วิธีใช้งาน</span>
+            <HelpCircle className="w-4 h-4 text-sky-400 flex-shrink-0" />
+            <span className="hidden lg:inline">วิธีใช้งาน</span>
           </button>
 
           <button
             onClick={handleResetAll}
-            className="p-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white text-xs font-medium backdrop-blur-md transition-all"
+            className="p-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white text-xs font-medium transition-all cursor-pointer"
             title="รีเซ็ตมุมมองและเลเยอร์ทั้งหมด"
           >
             <RotateCcw className="w-4 h-4" />

@@ -67,7 +67,9 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   const autoRotateRef = useRef<boolean>(autoRotate);
   const pointerDownPos = useRef<{ x: number; y: number } | null>(null);
   const hoverRafRef = useRef<number | null>(null);
+  const lastHoverTsRef = useRef<number>(0);
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
+  const isZoomingUntilRef = useRef<number>(0);
 
   // Drawing state
   const isDrawing = useRef(false);
@@ -408,17 +410,20 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       }
     }
 
-    // Skip heavy raycasting while annotating or actively dragging/orbiting the 3D view
-    if (isAnnotating || pointerDownPos.current !== null) {
+    // Skip heavy raycasting while annotating, orbiting, or scrolling/zooming
+    const now = performance.now();
+    if (isAnnotating || pointerDownPos.current !== null || now < isZoomingUntilRef.current) {
       return;
     }
 
-    // Throttle hover raycast to 1 per animation frame for buttery smoothness
+    // Throttle hover raycast to max ~12 Hz (every 80ms) so mouse movement stays silky 60 FPS
     pendingPointerRef.current = { clientX: e.clientX, clientY: e.clientY };
+    if (now - lastHoverTsRef.current < 80) return;
     if (hoverRafRef.current === null) {
       hoverRafRef.current = requestAnimationFrame(() => {
         hoverRafRef.current = null;
-        if (pendingPointerRef.current && !isDrawing.current) {
+        lastHoverTsRef.current = performance.now();
+        if (pendingPointerRef.current && !isDrawing.current && pointerDownPos.current === null) {
           const hit = raycastAtCoords(
             pendingPointerRef.current.clientX,
             pendingPointerRef.current.clientY
@@ -573,6 +578,9 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerLeave}
+      onWheel={() => {
+        isZoomingUntilRef.current = performance.now() + 220;
+      }}
     >
       {/* 3D WebGL Canvas */}
       <canvas

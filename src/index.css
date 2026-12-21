@@ -35,10 +35,10 @@
   background: rgba(56, 189, 248, 0.6);
 }
 
-/* Glass panel */
+/* Glass panel — lightweight blur avoids costly full-frame WebGL readback stalls */
 .glass-panel {
-  background: rgba(15, 23, 42, 0.75);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(10, 17, 34, 0.90);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }

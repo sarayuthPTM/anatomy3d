@@ -49,7 +49,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({ onSelectPart }) => {
   };
 
   return (
-    <div ref={containerRef} className="relative w-72 sm:w-80">
+    <div ref={containerRef} className="relative w-full">
       <div className="relative flex items-center">
         <Search className="w-4 h-4 absolute left-3.5 text-slate-400 pointer-events-none" />
         <input
@@ -61,7 +61,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({ onSelectPart }) => {
           }}
           onFocus={() => setIsOpen(true)}
           placeholder="ค้นหาอวัยวะ, กระดูก, กล้ามเนื้อ..."
-          className="w-full pl-9 pr-8 py-2 rounded-2xl bg-slate-900/80 backdrop-blur-md border border-slate-700/80 focus:border-sky-500 focus:outline-none text-xs text-white placeholder-slate-400 transition-all shadow-lg"
+          className="w-full pl-9 pr-8 py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 focus:border-sky-500 focus:outline-none text-xs text-white placeholder-slate-400 transition-all shadow-lg"
         />
         {query && (
           <button
