@@ -14,6 +14,14 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
+    // Site branding, fonts, and school/teacher metadata
+    match /config/site {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasAll(['siteTitle', 'fontFamily'])
+                   && request.resource.data.siteTitle is string
+                   && request.resource.data.siteTitle.size() <= 160;
+    }
+
     // Quiz question bank
     match /questions/{questionId} {
       allow read: if true;

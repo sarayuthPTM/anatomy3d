@@ -18,7 +18,13 @@ import { QuizModal } from './components/QuizModal';
 import { AdminModal } from './components/AdminModal';
 import { SearchBar } from './components/SearchBar';
 import { initialSystemLayers, cameraPresets, anatomicalParts } from './data/anatomyData';
-import { AnatomicalPart, CameraPreset, Gender, SystemLayerMap } from './types/anatomy';
+import { AnatomicalPart, CameraPreset, Gender, SiteSettings, SystemLayerMap } from './types/anatomy';
+import {
+  applySiteSettingsToDocument,
+  DEFAULT_SITE_SETTINGS,
+  fetchSiteSettings,
+  readLocalSiteSettings,
+} from './lib/quizApi';
 
 export const App: React.FC = () => {
   const [gender, setGender] = useState<Gender>('male');
@@ -28,6 +34,21 @@ export const App: React.FC = () => {
   const [explodeProgress, setExplodeProgress] = useState(0);
   const [autoRotate, setAutoRotate] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset | null>(null);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => {
+    const local = readLocalSiteSettings();
+    return local || DEFAULT_SITE_SETTINGS;
+  });
+
+  useEffect(() => {
+    applySiteSettingsToDocument(siteSettings);
+  }, [siteSettings]);
+
+  useEffect(() => {
+    fetchSiteSettings().then((remote) => {
+      setSiteSettings(remote);
+      applySiteSettingsToDocument(remote);
+    });
+  }, []);
 
   // Panels (start collapsed on phones so the 3D body is completely unobstructed!)
   const [isLayerPanelOpen, setIsLayerPanelOpen] = useState(
@@ -138,14 +159,17 @@ export const App: React.FC = () => {
           </div>
           <div className="min-w-0">
             <h1 className="text-sm sm:text-lg font-black tracking-tight text-white flex items-center gap-1.5 whitespace-nowrap">
-              <span className="hidden sm:inline">3D Anatomy Studio</span>
-              <span className="sm:hidden">Anatomy 3D</span>
-              <span className="hidden lg:inline text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-medium border border-sky-500/30 whitespace-nowrap">
-                เพื่อการสอน
-              </span>
+              <span className="hidden sm:inline">{siteSettings.siteTitle || '3D Anatomy Studio'}</span>
+              <span className="sm:hidden">{(siteSettings.siteTitle || 'Anatomy 3D').slice(0, 14)}</span>
+              {siteSettings.siteBadge && (
+                <span className="hidden lg:inline text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-medium border border-sky-500/30 whitespace-nowrap">
+                  {siteSettings.siteBadge}
+                </span>
+              )}
             </h1>
             <p className="text-[11px] text-slate-400 hidden lg:block whitespace-nowrap">
-              ระบบกายวิภาคศาสตร์ 3 มิติ • ละเอียด ครบ 6 ระบบอวัยวะ
+              {siteSettings.schoolName ? `${siteSettings.schoolName} • ` : ''}
+              {siteSettings.siteSubtitle || 'ระบบกายวิภาคศาสตร์ 3 มิติ • ละเอียด ครบ 6 ระบบอวัยวะ'}
             </p>
           </div>
         </div>
@@ -279,10 +303,19 @@ export const App: React.FC = () => {
         currentGender={gender}
       />
 
-      {/* Teacher Admin Backend Modal (Google Sheets Database) */}
+      {/* Optional live announcement banner managed from Admin Sidebar */}
+      {siteSettings.showAnnouncement && siteSettings.announcementText && !isAdminOpen && (
+        <div className="fixed top-[6.85rem] sm:top-[4.4rem] left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-2rem)] px-4 py-1.5 rounded-full bg-amber-500/95 text-slate-950 text-xs font-bold shadow-lg border border-amber-300 truncate pointer-events-none">
+          📢 {siteSettings.announcementText}
+        </div>
+      )}
+
+      {/* Teacher Admin Backend (Full-Screen Light Sidebar Dashboard) */}
       <AdminModal
         isOpen={isAdminOpen}
         onClose={() => setIsAdminOpen(false)}
+        siteSettings={siteSettings}
+        onSiteSettingsChange={setSiteSettings}
       />
 
       {/* Help / Guide Modal */}

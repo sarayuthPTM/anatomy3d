@@ -132,3 +132,22 @@ export interface QuizBundle {
   questions: ManagedQuizQuestion[];
   source: 'firebase' | 'sheets' | 'local';
 }
+
+export type AppFontFamily = 'Prompt' | 'Sarabun' | 'Kanit' | 'Noto Sans Thai';
+export type AppFontScale = 'small' | 'normal' | 'large';
+
+export interface SiteSettings {
+  siteTitle: string;
+  siteBadge: string;
+  siteSubtitle: string;
+  schoolName: string;
+  teacherName: string;
+  contactText: string;
+  announcementText: string;
+  footerText: string;
+  fontFamily: AppFontFamily;
+  fontScale: AppFontScale;
+  primaryColor: string;
+  showAnnouncement: boolean;
+  updatedAt?: string;
+}

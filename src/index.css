@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+:root {
+  --app-font: 'Prompt', 'Sarabun', system-ui, sans-serif;
+}
+
 @layer base {
   * {
     box-sizing: border-box;
@@ -13,6 +17,7 @@
     -webkit-user-select: none;
     background-color: #030712;
     color: #f8fafc;
+    font-family: var(--app-font);
   }
 }
 

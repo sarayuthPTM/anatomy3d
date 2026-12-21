@@ -17,6 +17,7 @@ import {
   QuizBundle,
   QuizScoreRecord,
   QuizSettings,
+  SiteSettings,
 } from '../types/anatomy';
 import { quizQuestions as legacySeedQuestions } from '../data/anatomyData';
 import {
@@ -37,6 +38,7 @@ const STORAGE_KEY_QUESTIONS = 'anatomy3d_local_questions';
 const STORAGE_KEY_SETTINGS = 'anatomy3d_local_settings';
 const STORAGE_KEY_SCORES = 'anatomy3d_local_scores';
 const STORAGE_KEY_LOCAL_PIN = 'anatomy3d_local_admin_pin';
+const STORAGE_KEY_SITE = 'anatomy3d_local_site_settings';
 
 const OLD_BROKEN_GAS_URL =
   'https://script.google.com/macros/s/AKfycbx0iApyEfj7yOf8xHay_q4k-LLokzHUXRqNsDBN9bNo0aIbHnKDDY2qYRYtOUznObqBDA/exec';
@@ -52,6 +54,22 @@ const COL_QUESTIONS = 'questions';
 const COL_SCORES = 'scores';
 const DOC_QUIZ_CONFIG = ['config', 'quiz'] as const;
 const DOC_ADMIN_CONFIG = ['config', 'admin'] as const;
+const DOC_SITE_CONFIG = ['config', 'site'] as const;
+
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  siteTitle: '3D Anatomy Studio',
+  siteBadge: 'เพื่อการสอน',
+  siteSubtitle: 'ระบบกายวิภาคศาสตร์ 3 มิติ • ละเอียด ครบ 6 ระบบอวัยวะ',
+  schoolName: '',
+  teacherName: '',
+  contactText: '',
+  announcementText: '',
+  footerText: 'สื่อการสอนกายวิภาคศาสตร์ 3 มิติเพื่อการศึกษา',
+  fontFamily: 'Prompt',
+  fontScale: 'normal',
+  primaryColor: '#1E3A8A',
+  showAnnouncement: false,
+};
 
 export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   quizTitle: 'แบบทดสอบกายวิภาคศาสตร์ 3D',
@@ -705,6 +723,80 @@ export async function clearAdminScores(pin: string): Promise<{ ok: boolean; erro
   }
   writeLocalScores([]);
   return { ok: true };
+}
+
+export function applySiteSettingsToDocument(site: SiteSettings): void {
+  if (typeof document === 'undefined') return;
+  const fontStack = `'${site.fontFamily || 'Prompt'}', 'Sarabun', system-ui, sans-serif`;
+  document.documentElement.style.setProperty('--app-font', fontStack);
+  const scalePx = site.fontScale === 'small' ? '14.5px' : site.fontScale === 'large' ? '17.5px' : '16px';
+  document.documentElement.style.fontSize = scalePx;
+  document.title = site.schoolName
+    ? `${site.siteTitle} | ${site.schoolName}`
+    : `${site.siteTitle} | ${site.siteSubtitle}`;
+}
+
+export function readLocalSiteSettings(): SiteSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SITE);
+    if (!raw) return { ...DEFAULT_SITE_SETTINGS };
+    return { ...DEFAULT_SITE_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_SITE_SETTINGS };
+  }
+}
+
+function writeLocalSiteSettings(site: SiteSettings): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_SITE, JSON.stringify(site));
+  } catch {
+    // ignore
+  }
+}
+
+export async function fetchSiteSettings(): Promise<SiteSettings> {
+  if (isFirebaseConfigured) {
+    try {
+      const snap = await getDoc(doc(db, ...DOC_SITE_CONFIG));
+      if (snap.exists()) {
+        const merged: SiteSettings = {
+          ...DEFAULT_SITE_SETTINGS,
+          ...(snap.data() as Partial<SiteSettings>),
+        };
+        writeLocalSiteSettings(merged);
+        return merged;
+      }
+    } catch (err) {
+      console.warn('Site settings fallback to cache:', err);
+    }
+  }
+  return readLocalSiteSettings();
+}
+
+export async function saveSiteSettings(
+  pin: string,
+  site: SiteSettings
+): Promise<{ ok: boolean; site?: SiteSettings; source: 'firebase' | 'local'; error?: string }> {
+  const payload: SiteSettings = {
+    ...DEFAULT_SITE_SETTINGS,
+    ...site,
+    updatedAt: new Date().toISOString(),
+  };
+  writeLocalSiteSettings(payload);
+  applySiteSettingsToDocument(payload);
+
+  if (isFirebaseConfigured) {
+    try {
+      if (!(await verifyFirebasePin(pin))) {
+        return { ok: false, source: 'firebase', error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง' };
+      }
+      await setDoc(doc(db, ...DOC_SITE_CONFIG), payload);
+      return { ok: true, site: payload, source: 'firebase' };
+    } catch (err) {
+      return { ok: false, source: 'firebase', error: formatFirestoreError(err) };
+    }
+  }
+  return { ok: true, site: payload, source: 'local' };
 }
 
 export async function pingGasConnection(url: string): Promise<{
