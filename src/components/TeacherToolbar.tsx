@@ -14,7 +14,8 @@ import {
   Trash2,
   Download,
   Sliders,
-  Settings
+  Settings,
+  HeartPulse,
 } from 'lucide-react';
 import { CameraPreset } from '../types/anatomy';
 import { cameraPresets } from '../data/anatomyData';
@@ -34,6 +35,8 @@ interface TeacherToolbarProps {
   onToggleLaserPointer: () => void;
   onOpenQuiz: () => void;
   onOpenAdmin: () => void;
+  isHeartMode: boolean;
+  onToggleHeartMode: () => void;
   onResetView: () => void;
 }
 
@@ -52,6 +55,8 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
   onToggleLaserPointer,
   onOpenQuiz,
   onOpenAdmin,
+  isHeartMode,
+  onToggleHeartMode,
   onResetView,
 }) => {
   const [showPresetsMenu, setShowPresetsMenu] = useState(false);
@@ -255,6 +260,20 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
         </button>
 
         <div className="h-6 w-px bg-slate-700 mx-0.5 flex-shrink-0" />
+
+        {/* Deep Heart Explorer Trigger */}
+        <button
+          onClick={onToggleHeartMode}
+          className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+            isHeartMode
+              ? 'bg-rose-600 text-white border-rose-300 shadow-lg shadow-rose-500/30'
+              : 'bg-rose-950/70 hover:bg-rose-900/80 border-rose-500/40 text-rose-200'
+          }`}
+          title="ผ่าสำรวจหัวใจเจาะลึก 4 ห้อง 4 ลิ้น และหลอดเลือดเข้า-ออก"
+        >
+          <HeartPulse className={`w-4 h-4 flex-shrink-0 ${isHeartMode ? 'animate-pulse text-white' : 'text-rose-400'}`} />
+          <span className="hidden sm:inline">เจาะลึกหัวใจ</span>
+        </button>
 
         {/* Quiz Button */}
         <button

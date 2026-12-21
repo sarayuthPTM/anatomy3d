@@ -8,7 +8,8 @@ import {
   Sparkles,
   AlertCircle,
   CheckCircle2,
-  ExternalLink
+  ExternalLink,
+  HeartPulse,
 } from 'lucide-react';
 import { AnatomicalPart } from '../types/anatomy';
 
@@ -16,9 +17,10 @@ interface InfoCardProps {
   part: AnatomicalPart | null;
   onClose: () => void;
   onFocus: (part: AnatomicalPart) => void;
+  onOpenHeartDeep?: () => void;
 }
 
-export const InfoCard: React.FC<InfoCardProps> = ({ part, onClose, onFocus }) => {
+export const InfoCard: React.FC<InfoCardProps> = ({ part, onClose, onFocus, onOpenHeartDeep }) => {
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'functions' | 'clinical'>('overview');
 
@@ -85,6 +87,15 @@ export const InfoCard: React.FC<InfoCardProps> = ({ part, onClose, onFocus }) =>
               <p className="text-[10px] font-mono text-slate-400">
                 {part.hierarchyPath.join(' › ')}
               </p>
+            )}
+            {part.id === 'heart' && onOpenHeartDeep && (
+              <button
+                onClick={onOpenHeartDeep}
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-500/25 cursor-pointer transition"
+              >
+                <HeartPulse className="w-3.5 h-3.5 animate-pulse" />
+                ผ่าดู 4 ห้อง / 4 ลิ้น / หลอดเลือดเข้า-ออก
+              </button>
             )}
           </div>
 

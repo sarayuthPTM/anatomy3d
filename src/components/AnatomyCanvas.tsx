@@ -6,6 +6,7 @@ import { buildAnatomyScene, AnatomyModelSystem } from '../lib/anatomyModelBuilde
 import { createStudioPedestalTexture } from '../lib/anatomyMaterials';
 import { AnatomicalPart, CameraPreset, Gender, SystemLayerMap } from '../types/anatomy';
 import { anatomicalParts } from '../data/anatomyData';
+import { HeartViewMode } from '../data/heartGuideData';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 
 interface AnatomyCanvasProps {
@@ -21,6 +22,8 @@ interface AnatomyCanvasProps {
   brushColor: string;
   brushSize: number;
   isLaserPointer: boolean;
+  heartViewMode: HeartViewMode;
+  heartHighlightNodes: string[];
   onCaptureSnapshotReady?: (dataUrl: string) => void;
 }
 
@@ -37,6 +40,8 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   brushColor,
   brushSize,
   isLaserPointer,
+  heartViewMode,
+  heartHighlightNodes,
   onCaptureSnapshotReady,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -133,8 +138,8 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     pedestal.position.y = -2.505;
     scene.add(pedestal);
 
-    // 2. Camera
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+    // 2. Camera (near=0.05 so close-up heart valve inspection never clips!)
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.05, 100);
     camera.position.set(0, 0.25, 6.6);
     cameraRef.current = camera;
 
@@ -185,7 +190,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.maxDistance = 18;
-    controls.minDistance = 0.9;
+    controls.minDistance = 0.28;
     controls.target.set(0, 0.1, 0);
     controlsRef.current = controls;
 
@@ -307,22 +312,56 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     };
   }, []);
 
+  // Heart Deep Dissection Mode (4 chambers, 4 valves, inflow/outflow great vessels)
+  // Kept BEFORE updateMaterials so exiting Heart Mode to search an organ restores
+  // base materials first and applies the new sub-organ highlight cleanly.
+  const prevHeartModeRef = useRef<HeartViewMode>('off');
+  useEffect(() => {
+    const sys = modelSystemRef.current;
+    if (!sys) return;
+    const prev = prevHeartModeRef.current;
+    prevHeartModeRef.current = heartViewMode;
+
+    sys.setHeartFocusMode(heartViewMode, heartHighlightNodes);
+
+    if (heartViewMode !== 'off') {
+      setHoveredPart(null);
+      const targetInfo = sys.getHeartFocusTarget(heartHighlightNodes);
+      if (targetInfo) {
+        targetLookAt.current = new THREE.Vector3(...targetInfo.target);
+        // Slightly angled front-left view so chambers, aorta, vena cava & pulmonary trunk read clearly!
+        const offsetX = heartHighlightNodes.length > 0 ? 0.08 : 0.18;
+        const offsetY = heartHighlightNodes.length > 0 ? 0.06 : 0.12;
+        targetCamPos.current = new THREE.Vector3(
+          targetInfo.target[0] + offsetX,
+          targetInfo.target[1] + offsetY,
+          targetInfo.target[2] + targetInfo.distance
+        );
+      }
+    } else if (prev !== 'off') {
+      targetLookAt.current = new THREE.Vector3(0, 0.5, 0);
+      targetCamPos.current = new THREE.Vector3(0, 0.7, 6.5);
+    }
+  }, [heartViewMode, heartHighlightNodes]);
+
   // Update Materials & lazy-load any newly enabled layers (muscular, nervous, female)
   useEffect(() => {
     const sys = modelSystemRef.current;
     if (!sys) return;
-    // Clear sub-organ highlight before updating base materials so origMats stay in sync!
-    sys.setHighlightedSubOrgan(null, null);
+    if (heartViewMode === 'off') {
+      // Clear sub-organ highlight before updating base materials so origMats stay in sync!
+      sys.setHighlightedSubOrgan(null, null);
+    }
     sys.ensureLoaded(systemLayers, genderRef.current);
     sys.updateMaterials(
       systemLayers,
       isXray,
       selectedPart ? selectedPart.id : null
     );
-    if (selectedPart?.meshFile && selectedPart?.nodeName) {
+    if (heartViewMode === 'off' && selectedPart?.meshFile && selectedPart?.nodeName) {
       sys.setHighlightedSubOrgan(selectedPart.meshFile, selectedPart.nodeName);
     }
-  }, [systemLayers, isXray, selectedPart]);
+  }, [systemLayers, isXray, selectedPart, heartViewMode]);
 
   // Update Exploded view slider
   useEffect(() => {
@@ -366,6 +405,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
   // Fast, scoped raycasting over ONLY visible & current-gender meshes
   const raycastAtCoords = useCallback((clientX: number, clientY: number) => {
+    if (prevHeartModeRef.current !== 'off') return null;
     if (!containerRef.current || !cameraRef.current || !modelSystemRef.current) return null;
 
     const rect = containerRef.current.getBoundingClientRect();

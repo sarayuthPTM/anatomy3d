@@ -8,6 +8,18 @@ import {
   applyLivingSkinVertexColors,
   createLivingSkinMaterial,
 } from './anatomyMaterials';
+import {
+  ALL_HEART_DEEP_NODES,
+  HEART_CHAMBER_NODES,
+  HEART_CORONARY_NODES,
+  HEART_INFLOW_NODES,
+  HEART_MESH_FILE,
+  HEART_NODE_COLORS,
+  HEART_OUTFLOW_NODES,
+  HEART_PAPILLARY_NODES,
+  HEART_VALVE_NODES,
+  HeartViewMode,
+} from '../data/heartGuideData';
 
 export interface ManifestOrganInfo {
   organ_id: string;
@@ -26,6 +38,8 @@ export interface AnatomyModelSystem {
   partObjectsMap: Map<string, THREE.Object3D>;
   getOrganFocusTarget: (meshFile: string, nodeName: string) => { target: [number, number, number]; distance: number } | null;
   setHighlightedSubOrgan: (meshFile: string | null, nodeName: string | null) => void;
+  setHeartFocusMode: (mode: HeartViewMode, highlightNodes?: string[]) => void;
+  getHeartFocusTarget: (nodes?: string[]) => { target: [number, number, number]; distance: number } | null;
   updateMaterials: (layers: SystemLayerMap, isXray: boolean, selectedPartId: string | null) => void;
   updateExplode: (progress: number) => void;
   setGender: (gender: Gender) => void;
@@ -703,6 +717,15 @@ export function buildAnatomyScene(
     origMats: (THREE.Material | THREE.Material[])[];
     highlightMat: THREE.MeshStandardMaterial;
   } | null = null;
+  let heartModeActive: HeartViewMode = 'off';
+  let heartModeSavedMats = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  let heartModeTempMats: THREE.Material[] = [];
+  const chamberSet = new Set(HEART_CHAMBER_NODES);
+  const valveSet = new Set(HEART_VALVE_NODES);
+  const papillarySet = new Set(HEART_PAPILLARY_NODES);
+  const inflowSet = new Set(HEART_INFLOW_NODES);
+  const outflowSet = new Set(HEART_OUTFLOW_NODES);
+  const coronarySet = new Set(HEART_CORONARY_NODES);
   let activeLoadTotal = MODEL_FILES.filter((s) => s.loadGroup === 'core').length;
   let activeLoadCompleted = 0;
 
@@ -1179,6 +1202,144 @@ export function buildAnatomyScene(
     };
   }
 
+  function restoreHeartModeMaterials() {
+    if (heartModeSavedMats.size > 0) {
+      heartModeSavedMats.forEach((origMat, mesh) => {
+        mesh.material = origMat;
+      });
+      heartModeSavedMats.clear();
+    }
+    for (const m of heartModeTempMats) m.dispose();
+    heartModeTempMats = [];
+  }
+
+  function setHeartFocusMode(mode: HeartViewMode, highlightNodes: string[] = []) {
+    clearSubOrganHighlight();
+    restoreHeartModeMaterials();
+    heartModeActive = mode;
+
+    if (mode === 'off') {
+      updateMaterials(currentLayers, currentIsXray, currentSelectedPartId);
+      return;
+    }
+
+    const hiSet = new Set(highlightNodes);
+    const hasHighlight = hiSet.size > 0;
+
+    // Show ONLY internal & circulatory groups (hide skin, muscles, skeleton, nerves!)
+    (Object.keys(systemGroups) as BodySystem[]).forEach((sysKey) => {
+      const group = systemGroups[sysKey];
+      if (sysKey !== 'internal' && sysKey !== 'circulatory') {
+        group.visible = false;
+        return;
+      }
+      group.visible = true;
+
+      group.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const mf = child.userData?.meshFile as string | undefined;
+        const node = child.userData?.nodeName as string | undefined;
+        if (mf !== HEART_MESH_FILE || !node || !ALL_HEART_DEEP_NODES.has(node)) {
+          child.visible = false;
+          return;
+        }
+
+        const isChamber = chamberSet.has(node);
+        const isValve = valveSet.has(node);
+        const isPapillary = papillarySet.has(node);
+        const isVessel = inflowSet.has(node) || outflowSet.has(node);
+        const isCoronary = coronarySet.has(node);
+        const isHighlighted = hiSet.has(node);
+
+        let visible = true;
+        let opacity = 1.0;
+
+        if (mode === 'cutaway') {
+          if (isChamber) {
+            opacity = isHighlighted ? 0.55 : 0.16;
+          } else if (isCoronary) {
+            opacity = isHighlighted ? 1.0 : 0.45;
+          }
+        } else if (mode === 'vessels') {
+          if (isChamber && !isHighlighted) {
+            visible = false;
+          } else if (isChamber && isHighlighted) {
+            opacity = 0.65;
+          } else if (isCoronary && !isHighlighted) {
+            visible = false;
+          }
+        } else if (mode === 'valves') {
+          if (!isValve && !isPapillary && !isHighlighted) {
+            visible = false;
+          }
+        }
+
+        if (hasHighlight && !isHighlighted && visible) {
+          if (mode === 'full') opacity = Math.min(opacity, isChamber ? 0.35 : 0.42);
+          else if (mode === 'cutaway') opacity = Math.min(opacity, isChamber ? 0.12 : 0.45);
+          else if (mode === 'vessels') opacity = Math.min(opacity, 0.35);
+          else if (mode === 'valves') opacity = Math.min(opacity, 0.35);
+        }
+
+        if (!visible) {
+          child.visible = false;
+          return;
+        }
+
+        heartModeSavedMats.set(child, child.material);
+        const baseHex = HEART_NODE_COLORS[node] || (isValve ? '#f5ebd6' : '#c0394b');
+        const mat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(baseHex),
+          roughness: isValve ? 0.32 : isVessel ? 0.26 : 0.36,
+          metalness: isValve ? 0.04 : 0.05,
+          envMapIntensity: isValve ? 0.68 : 0.62,
+          transparent: opacity < 0.98,
+          opacity,
+          depthWrite: opacity >= 0.98,
+          side: THREE.DoubleSide,
+          emissive: isHighlighted
+            ? new THREE.Color(isValve ? '#fde047' : '#38bdf8')
+            : new THREE.Color('#000000'),
+          emissiveIntensity: isHighlighted ? 0.58 : 0,
+        });
+        heartModeTempMats.push(mat);
+        child.material = mat;
+        child.visible = true;
+      });
+    });
+  }
+
+  function getHeartFocusTarget(
+    nodes?: string[]
+  ): { target: [number, number, number]; distance: number } | null {
+    const targetNodes =
+      nodes && nodes.length > 0
+        ? nodes
+        : [...HEART_CHAMBER_NODES, 'Ascending aorta', 'Pulmonary trunk', 'Superior vena cava'];
+    anatomyRoot.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    for (const nodeName of targetNodes) {
+      const list = nodeMeshesMap.get(`${HEART_MESH_FILE}|${nodeName}`);
+      if (list) {
+        for (const m of list) box.expandByObject(m);
+      }
+    }
+    if (box.isEmpty()) return null;
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.14);
+    const isWhole = !nodes || nodes.length === 0;
+    const distance = isWhole
+      ? Math.max(0.75, Math.min(1.6, maxDim * 2.5))
+      : Math.max(0.42, Math.min(1.25, maxDim * 2.8));
+    return {
+      target: [center.x, center.y, center.z],
+      distance,
+    };
+  }
+
   function updateMaterials(
     layers: SystemLayerMap,
     isXray: boolean,
@@ -1187,6 +1348,7 @@ export function buildAnatomyScene(
     currentLayers = layers;
     currentIsXray = isXray;
     currentSelectedPartId = selectedPartId;
+    if (heartModeActive !== 'off') return;
 
     // When Skin is toggled on 100% solid opaque (not X-Ray, not inspecting a specific inner organ),
     // cleanly cull underlying systems so zero micro-clipping or double-body artifacts ever appear.
@@ -1346,6 +1508,7 @@ export function buildAnatomyScene(
   function dispose() {
     disposed = true;
     clearSubOrganHighlight();
+    restoreHeartModeMaterials();
     // Free all geometries & materials cleanly to prevent GPU/RAM leaks
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
@@ -1377,6 +1540,8 @@ export function buildAnatomyScene(
     partObjectsMap,
     getOrganFocusTarget,
     setHighlightedSubOrgan,
+    setHeartFocusMode,
+    getHeartFocusTarget,
     updateMaterials,
     updateExplode,
     setGender: applyGenderDimorphism,

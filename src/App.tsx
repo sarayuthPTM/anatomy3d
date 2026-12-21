@@ -17,6 +17,8 @@ import { TeacherToolbar } from './components/TeacherToolbar';
 import { QuizModal } from './components/QuizModal';
 import { AdminModal } from './components/AdminModal';
 import { SearchBar } from './components/SearchBar';
+import { HeartDeepPanel } from './components/HeartDeepPanel';
+import { HEART_FLOW_STEPS, HeartStructureItem, HeartViewMode } from './data/heartGuideData';
 import { initialSystemLayers, cameraPresets, anatomicalParts } from './data/anatomyData';
 import { AnatomicalPart, CameraPreset, Gender, SiteSettings, SystemLayerMap } from './types/anatomy';
 import {
@@ -57,6 +59,11 @@ export const App: React.FC = () => {
   const [isQuizOpen, setIsQuizOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+
+  // Heart Deep Dissection Explorer
+  const [heartViewMode, setHeartViewMode] = useState<HeartViewMode>('off');
+  const [heartHighlightNodes, setHeartHighlightNodes] = useState<string[]>([]);
+  const [activeHeartFlowStep, setActiveHeartFlowStep] = useState<number | null>(null);
 
   // Teacher tools
   const [isAnnotating, setIsAnnotating] = useState(false);
@@ -137,7 +144,52 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
+  const handleOpenHeartMode = (mode: Exclude<HeartViewMode, 'off'> = 'cutaway') => {
+    setSelectedPart(null);
+    setIsXray(false);
+    setExplodeProgress(0);
+    setHeartViewMode(mode);
+    setHeartHighlightNodes([]);
+    setActiveHeartFlowStep(null);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsLayerPanelOpen(false);
+    }
+  };
+
+  const handleCloseHeartMode = () => {
+    setHeartViewMode('off');
+    setHeartHighlightNodes([]);
+    setActiveHeartFlowStep(null);
+  };
+
+  const handleSelectHeartStructure = (item: HeartStructureItem | null) => {
+    setActiveHeartFlowStep(null);
+    if (!item) {
+      setHeartHighlightNodes([]);
+      return;
+    }
+    if (item.category === 'valves' && heartViewMode === 'full') {
+      setHeartViewMode('cutaway');
+    } else if (item.category === 'chambers' && heartViewMode === 'valves') {
+      setHeartViewMode('full');
+    } else if (item.category === 'inflow' || item.category === 'outflow') {
+      if (heartViewMode === 'valves') setHeartViewMode('vessels');
+    }
+    setHeartHighlightNodes(item.nodes);
+  };
+
+  const handleSelectHeartFlowStep = (stepIndex: number) => {
+    const step = HEART_FLOW_STEPS[stepIndex];
+    if (!step) return;
+    setActiveHeartFlowStep(stepIndex);
+    setHeartViewMode(step.recommendedMode);
+    setHeartHighlightNodes(step.highlightNodes);
+  };
+
   const handleResetAll = () => {
+    setHeartViewMode('off');
+    setHeartHighlightNodes([]);
+    setActiveHeartFlowStep(null);
     setSystemLayers(initialSystemLayers);
     setSelectedPart(null);
     setIsXray(false);
@@ -176,7 +228,12 @@ export const App: React.FC = () => {
 
         {/* Center: Search Bar (full-width second row on mobile!) */}
         <div className="pointer-events-auto w-full sm:w-auto sm:flex-1 sm:max-w-xs md:max-w-sm min-w-0 order-3 sm:order-2">
-          <SearchBar onSelectPart={handleSelectPart} />
+          <SearchBar
+            onSelectPart={(p) => {
+              if (heartViewMode !== 'off') handleCloseHeartMode();
+              handleSelectPart(p);
+            }}
+          />
         </div>
 
         {/* Right Actions */}
@@ -243,28 +300,51 @@ export const App: React.FC = () => {
           brushColor={brushColor}
           brushSize={brushSize}
           isLaserPointer={isLaserPointer}
+          heartViewMode={heartViewMode}
+          heartHighlightNodes={heartHighlightNodes}
         />
       </main>
 
-      {/* Left Layer Controls */}
-      <LayerControls
-        gender={gender}
-        onChangeGender={handleChangeGender}
-        onSelectOrganId={handleSelectOrganById}
-        layers={systemLayers}
-        onChangeLayers={setSystemLayers}
-        isXray={isXray}
-        onToggleXray={() => setIsXray(!isXray)}
-        isOpen={isLayerPanelOpen}
-        onToggleOpen={() => setIsLayerPanelOpen(!isLayerPanelOpen)}
-      />
+      {/* Left Layer Controls (hidden when dissecting the heart so focus stays 100% clean) */}
+      {heartViewMode === 'off' && (
+        <LayerControls
+          gender={gender}
+          onChangeGender={handleChangeGender}
+          onSelectOrganId={handleSelectOrganById}
+          layers={systemLayers}
+          onChangeLayers={setSystemLayers}
+          isXray={isXray}
+          onToggleXray={() => setIsXray(!isXray)}
+          isOpen={isLayerPanelOpen}
+          onToggleOpen={() => setIsLayerPanelOpen(!isLayerPanelOpen)}
+        />
+      )}
 
       {/* Right Info Card Panel */}
-      <InfoCard
-        part={selectedPart}
-        onClose={() => setSelectedPart(null)}
-        onFocus={handleFocusPart}
-      />
+      {heartViewMode === 'off' && (
+        <InfoCard
+          part={selectedPart}
+          onClose={() => setSelectedPart(null)}
+          onFocus={handleFocusPart}
+          onOpenHeartDeep={() => handleOpenHeartMode('cutaway')}
+        />
+      )}
+
+      {/* Heart Deep Dissection Panel */}
+      {heartViewMode !== 'off' && (
+        <HeartDeepPanel
+          mode={heartViewMode}
+          onChangeMode={(m) => {
+            setHeartViewMode(m);
+            setActiveHeartFlowStep(null);
+          }}
+          highlightedNodes={heartHighlightNodes}
+          onHighlightStructure={handleSelectHeartStructure}
+          onSelectFlowStep={handleSelectHeartFlowStep}
+          activeFlowStep={activeHeartFlowStep}
+          onClose={handleCloseHeartMode}
+        />
+      )}
 
       {/* Bottom Teacher Toolbar */}
       <TeacherToolbar
@@ -291,6 +371,11 @@ export const App: React.FC = () => {
         }}
         onOpenQuiz={() => setIsQuizOpen(true)}
         onOpenAdmin={() => setIsAdminOpen(true)}
+        isHeartMode={heartViewMode !== 'off'}
+        onToggleHeartMode={() => {
+          if (heartViewMode !== 'off') handleCloseHeartMode();
+          else handleOpenHeartMode('cutaway');
+        }}
         onResetView={handleResetAll}
       />
 
