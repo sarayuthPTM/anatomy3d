@@ -27,6 +27,7 @@ import {
   Settings,
   Megaphone,
   RotateCcw,
+  BarChart3,
 } from 'lucide-react';
 import {
   AppFontFamily,
@@ -39,8 +40,11 @@ import {
   QuizSettings,
   QuizTimerMode,
   SiteSettings,
+  UsageAnalyticsBundle,
 } from '../types/anatomy';
 import { anatomicalParts } from '../data/anatomyData';
+import { AnalyticsPanel } from './AnalyticsPanel';
+import { fetchUsageAnalytics, resetUsageAnalytics } from '../lib/analyticsApi';
 import {
   applySiteSettingsToDocument,
   clearAdminScores,
@@ -70,7 +74,7 @@ interface AdminModalProps {
   onSiteSettingsChange?: (site: SiteSettings) => void;
 }
 
-type AdminTab = 'questions' | 'settings' | 'scores' | 'site' | 'connection';
+type AdminTab = 'questions' | 'settings' | 'scores' | 'analytics' | 'site' | 'connection';
 
 const EMPTY_QUESTION: ManagedQuizQuestion = {
   id: '',
@@ -139,6 +143,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const [gasUrlInput, setGasUrlInput] = useState(() => getGasWebAppUrl());
   const [pingResult, setPingResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [analyticsBundle, setAnalyticsBundle] = useState<UsageAnalyticsBundle | null>(null);
+  const [isAnalyticsLoading, setIsAnalyticsLoading] = useState(false);
 
   useEffect(() => {
     if (initialSiteSettings) {
@@ -200,9 +206,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
     setIsLoggingIn(true);
     setAuthError('');
-    const [res, siteRes] = await Promise.all([
+    const [res, siteRes, statsRes] = await Promise.all([
       fetchAdminData(pin.trim()),
       fetchSiteSettings(),
+      fetchUsageAnalytics(pin.trim()),
     ]);
     setIsLoggingIn(false);
 
@@ -217,16 +224,53 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     if (res.settings) setSettings(res.settings);
     setSiteForm(siteRes);
     setScores(res.scores || []);
+    if (statsRes.ok && statsRes.data) setAnalyticsBundle(statsRes.data);
     if (res.sheetUrl) setSheetUrl(res.sheetUrl);
     if (typeof res.latencyMs === 'number') setLastLatencyMs(res.latencyMs);
     setIsAuthed(true);
   };
 
+  const handleLoadAnalytics = async (showNotice = false) => {
+    if (!authPin) return;
+    setIsAnalyticsLoading(true);
+    const res = await fetchUsageAnalytics(authPin);
+    setIsAnalyticsLoading(false);
+    if (res.ok && res.data) {
+      setAnalyticsBundle(res.data);
+      if (showNotice) {
+        showToast(
+          'ok',
+          res.data.source === 'firebase'
+            ? `อัปเดตสถิติล่าสุดแล้ว${res.data.latencyMs ? ` (${res.data.latencyMs} ms)` : ''}`
+            : 'แสดงสถิติจากหน่วยความจำในเครื่อง'
+        );
+      }
+    } else if (showNotice) {
+      showToast('err', res.error || 'โหลดสถิติไม่สำเร็จ');
+    }
+  };
+
+  const handleResetAnalytics = async () => {
+    if (!window.confirm('ยืนยันรีเซ็ตสถิติการเข้าใช้งานทั้งหมด (รวมกราฟรายวันและประวัติเข้าชมล่าสุด)? ไม่สามารถย้อนกลับได้')) {
+      return;
+    }
+    setIsBusy(true);
+    const res = await resetUsageAnalytics(authPin);
+    setIsBusy(false);
+    if (res.ok) {
+      await handleLoadAnalytics(false);
+      showToast('ok', 'รีเซ็ตสถิติการเข้าใช้งานเรียบร้อยแล้ว');
+    } else {
+      showToast('err', res.error || 'รีเซ็ตสถิติไม่สำเร็จ');
+    }
+  };
+
   const handleRefresh = async () => {
     setIsBusy(true);
-    const [res, siteRes] = await Promise.all([
+    const [res, siteRes, statsRes] = await Promise.all([
       fetchAdminData(authPin),
       fetchSiteSettings(),
+      fetchUsageAnalytics(authPin),
     ]);
     setIsBusy(false);
     if (res.ok) {
@@ -236,6 +280,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       setSiteForm(siteRes);
       onSiteSettingsChange?.(siteRes);
       setScores(res.scores || []);
+      if (statsRes.ok && statsRes.data) setAnalyticsBundle(statsRes.data);
       if (typeof res.latencyMs === 'number') setLastLatencyMs(res.latencyMs);
       showToast('ok', `ซิงก์ข้อมูลล่าสุดสำเร็จ${res.latencyMs ? ` (${res.latencyMs}ms)` : ''}`);
     } else {
@@ -431,6 +476,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     { id: 'questions', label: 'คลังข้อสอบ', desc: 'เพิ่ม/แก้ไข/เฉลย', icon: BookOpen, badge: questions.length, group: 'quiz' },
     { id: 'settings', label: 'ตั้งเวลา & กติกา', desc: 'จับเวลา/เกณฑ์ผ่าน/PIN', icon: Sliders, group: 'quiz' },
     { id: 'scores', label: 'ผลคะแนนนักเรียน', desc: 'สถิติ & ส่งออก Excel', icon: Trophy, badge: scores.length, group: 'quiz' },
+    { id: 'analytics', label: 'สถิติการใช้งาน', desc: 'ยอดเข้าชม/กราฟ/อุปกรณ์', icon: BarChart3, badge: analyticsBundle?.summary.totalVisits, group: 'system' },
     { id: 'site', label: 'ตั้งค่าระบบ & ตัวอักษร', desc: 'ชื่อเว็บ/ฟอนต์/โรงเรียน', icon: Type, group: 'system' },
     { id: 'connection', label: 'เชื่อมต่อฐานข้อมูล', desc: 'Firebase & นำเข้า Sheets', icon: Link2, group: 'system' },
   ];
@@ -443,6 +489,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const selectTab = (id: AdminTab) => {
     setActiveTab(id);
     setSidebarOpen(false);
+    if (id === 'analytics' && isAuthed) {
+      void handleLoadAnalytics(false);
+    }
   };
 
   return (
@@ -661,6 +710,15 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           <span className="text-sm font-bold block truncate">{item.label}</span>
                           <span className="text-[11px] text-slate-400 block truncate">{item.desc}</span>
                         </div>
+                        {typeof item.badge === 'number' && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                              active ? 'bg-[#FBBF24] text-slate-950' : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1708,6 +1766,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       <p>• แท็บ <strong>ผลคะแนนนักเรียน</strong> มีปุ่ม <strong>ส่งออก CSV (Excel)</strong> สำหรับดาวน์โหลดคะแนนนักเรียนเป็นภาษาไทยไปใช้ใน Excel/Google Sheets ได้ทุกเมื่อ</p>
                     </div>
                   </div>
+                )}
+
+                {/* TAB: USAGE ANALYTICS */}
+                {activeTab === 'analytics' && (
+                  <AnalyticsPanel
+                    bundle={analyticsBundle}
+                    isLoading={isAnalyticsLoading}
+                    isBusy={isBusy}
+                    brandColor={brandColor}
+                    onRefresh={() => void handleLoadAnalytics(true)}
+                    onReset={() => void handleResetAnalytics()}
+                  />
                 )}
               </div>
             </main>

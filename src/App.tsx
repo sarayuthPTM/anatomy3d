@@ -26,13 +26,19 @@ import {
   HeartViewMode,
 } from './data/heartGuideData';
 import { initialSystemLayers, cameraPresets, anatomicalParts } from './data/anatomyData';
-import { AnatomicalPart, CameraPreset, Gender, SiteSettings, SystemLayerMap } from './types/anatomy';
+import { AnatomicalPart, CameraPreset, Gender, SiteSettings, SystemLayerMap, UsageSummary } from './types/anatomy';
 import {
   applySiteSettingsToDocument,
   DEFAULT_SITE_SETTINGS,
   fetchSiteSettings,
   readLocalSiteSettings,
 } from './lib/quizApi';
+import {
+  fetchPublicUsageSummary,
+  trackFeatureEvent,
+  trackOrganView,
+  trackVisitOncePerSession,
+} from './lib/analyticsApi';
 
 export const App: React.FC = () => {
   const [gender, setGender] = useState<Gender>('male');
@@ -56,6 +62,7 @@ export const App: React.FC = () => {
       setSiteSettings(remote);
       applySiteSettingsToDocument(remote);
     });
+    void trackVisitOncePerSession('male');
   }, []);
 
   // Panels (start collapsed on phones so the 3D body is completely unobstructed!)
@@ -65,6 +72,12 @@ export const App: React.FC = () => {
   const [isQuizOpen, setIsQuizOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [publicStats, setPublicStats] = useState<UsageSummary | null>(null);
+
+  useEffect(() => {
+    if (!isHelpOpen) return;
+    fetchPublicUsageSummary().then((data) => setPublicStats(data));
+  }, [isHelpOpen]);
 
   // Heart Deep Dissection Explorer
   const [heartViewMode, setHeartViewMode] = useState<HeartViewMode>('off');
@@ -109,6 +122,9 @@ export const App: React.FC = () => {
       });
     }
     setSelectedPart(part);
+    if (part) {
+      void trackOrganView(part.id);
+    }
     if (part?.id === 'heart' || part === null) {
       // Clicking the heart ALWAYS stops beating immediately; deselecting restores auto-beating
       setManualHeartBeatOverride(null);
@@ -134,6 +150,7 @@ export const App: React.FC = () => {
 
   const handleChangeGender = (newGender: Gender) => {
     setGender(newGender);
+    void trackFeatureEvent(newGender === 'female' ? 'gender_female' : 'gender_male');
     setSelectedPart((prev) => {
       if (prev?.gender && prev.gender !== newGender) {
         const targetId = newGender === 'female' ? 'uterus' : 'prostate';
@@ -176,6 +193,7 @@ export const App: React.FC = () => {
     setHeartViewMode(mode);
     setHeartHighlightNodes([]);
     setActiveHeartFlowStep(null);
+    void trackFeatureEvent('heart_deep');
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setIsLayerPanelOpen(false);
     }
@@ -262,6 +280,7 @@ export const App: React.FC = () => {
           <SearchBar
             onSelectPart={(p) => {
               if (heartViewMode !== 'off') handleCloseHeartMode();
+              if (p) void trackFeatureEvent('search');
               handleSelectPart(p);
             }}
           />
@@ -420,7 +439,10 @@ export const App: React.FC = () => {
           setIsLaserPointer(!isLaserPointer);
           if (isAnnotating) setIsAnnotating(false);
         }}
-        onOpenQuiz={() => setIsQuizOpen(true)}
+        onOpenQuiz={() => {
+          setIsQuizOpen(true);
+          void trackFeatureEvent('quiz_start');
+        }}
         onOpenAdmin={() => setIsAdminOpen(true)}
         isHeartMode={heartViewMode !== 'off'}
         onToggleHeartMode={() => {
@@ -510,6 +532,17 @@ export const App: React.FC = () => {
                   <li>• <strong>แบบทดสอบ 3D (Quiz):</strong> กิจกรรมทายชื่อและหน้าที่อวัยวะพร้อมระบบเฉลย</li>
                 </ul>
               </div>
+
+              {/* Subtle live usage summary badge */}
+              {publicStats && (
+                <div className="p-3 rounded-2xl bg-slate-900/80 border border-slate-700/80 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-sky-300">📊 สถิติการเข้าใช้งานสะสม</span>
+                  <span className="font-mono text-slate-200">
+                    เข้าชม <strong>{publicStats.totalVisits.toLocaleString('th-TH')}</strong> ครั้ง • ไม่ซ้ำ{' '}
+                    <strong>{publicStats.uniqueVisitors.toLocaleString('th-TH')}</strong> เครื่อง
+                  </span>
+                </div>
+              )}
 
               <button
                 onClick={() => setIsHelpOpen(false)}

@@ -151,3 +151,61 @@ export interface SiteSettings {
   showAnnouncement: boolean;
   updatedAt?: string;
 }
+
+// =========================================================================
+// System Usage Analytics Types (Privacy-safe, Firestore quota-efficient)
+// =========================================================================
+export type DeviceCategory = 'mobile' | 'tablet' | 'desktop';
+
+export interface UsageSummary {
+  totalVisits: number;
+  uniqueVisitors: number;
+  totalHeartDeepOpens: number;
+  totalQuizStarts: number;
+  totalQuizCompletes: number;
+  totalOrganClicks: number;
+  totalSearches: number;
+  maleViews: number;
+  femaleViews: number;
+  deviceCounts: {
+    mobile: number;
+    tablet: number;
+    desktop: number;
+  };
+  organViews: Record<string, number>;
+  lastVisitAt?: string;
+}
+
+export interface DailyUsageRecord {
+  date: string; // YYYY-MM-DD (Asia/Bangkok)
+  visits: number;
+  uniqueVisitors: number;
+  heartDeepOpens: number;
+  quizStarts: number;
+  quizCompletes: number;
+  organClicks: number;
+  mobile: number;
+  tablet: number;
+  desktop: number;
+  updatedAt?: string;
+}
+
+export interface UsageVisitLog {
+  id: string;
+  timestamp: string;
+  date: string;
+  deviceType: DeviceCategory;
+  os: string;
+  browser: string;
+  screenSize: string;
+  source: string;
+  genderStart: Gender | string;
+}
+
+export interface UsageAnalyticsBundle {
+  summary: UsageSummary;
+  daily: DailyUsageRecord[];
+  recentLogs: UsageVisitLog[];
+  source: 'firebase' | 'local';
+  latencyMs?: number;
+}

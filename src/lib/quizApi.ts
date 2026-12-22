@@ -26,6 +26,7 @@ import {
   FIRESTORE_ENABLE_URL,
   isFirebaseConfigured,
 } from './firebaseClient';
+import { trackFeatureEvent } from './analyticsApi';
 
 export const SPREADSHEET_URL =
   'https://docs.google.com/spreadsheets/d/1vuuUtCCO-apu0otcVXkKsIEuZnSEL0i82OYityS1nXU/edit?gid=0#gid=0';
@@ -441,6 +442,7 @@ export async function submitQuizScore(payload: {
   // Always save locally first so score is never lost
   const existing = readLocalScores();
   writeLocalScores([record, ...existing].slice(0, 500));
+  void trackFeatureEvent('quiz_complete');
 
   if (isFirebaseConfigured) {
     try {

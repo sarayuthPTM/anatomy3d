@@ -44,5 +44,28 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if true;
     }
+
+    // Usage analytics summary (atomic counters — 1 read for Admin KPIs)
+    match /analytics/summary {
+      allow read: if true;
+      allow write: if request.resource.data.keys().size() <= 40;
+    }
+
+    // Daily aggregated usage stats (YYYY-MM-DD in Asia/Bangkok)
+    match /analytics_daily/{dayId} {
+      allow read: if true;
+      allow write: if dayId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+                   && request.resource.data.keys().size() <= 30;
+    }
+
+    // Privacy-safe recent visit logs (no IP/PII — device, OS, browser, screen, source)
+    match /analytics_logs/{logId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['timestamp', 'date', 'deviceType'])
+                    && request.resource.data.deviceType in ['mobile', 'tablet', 'desktop']
+                    && request.resource.data.keys().size() <= 16;
+      allow update: if false;
+      allow delete: if true;
+    }
   }
 }
