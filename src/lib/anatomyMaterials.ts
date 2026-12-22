@@ -262,3 +262,81 @@ export function createLivingSkinMaterial(
     polygonOffsetUnits: -1,
   });
 }
+
+/**
+ * Generates a subtle procedural seamless striated cardiac muscle fiber bump texture
+ * (100% self-contained CanvasTexture — zero external downloads!).
+ */
+export function createMyocardiumBumpTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const imgData = ctx.createImageData(size, size);
+    const data = imgData.data;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        // Fine helical myocardial fiber striations + subtle organic micro-noise
+        const u = x / size;
+        const v = y / size;
+        const warp = Math.sin(u * Math.PI * 6 + v * Math.PI * 4) * 0.22;
+        const fiber1 = Math.sin((u * 18 + v * 10 + warp) * Math.PI * 2) * 0.5 + 0.5;
+        const fiber2 = Math.sin((u * 42 + v * 24 - warp * 0.6) * Math.PI * 2) * 0.5 + 0.5;
+        const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+        const micro = h - Math.floor(h);
+        const val = Math.floor(78 + fiber1 * 90 + fiber2 * 45 + micro * 30);
+        const idx = (y * size + x) * 4;
+        data[idx] = val;
+        data[idx + 1] = val;
+        data[idx + 2] = val;
+        data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+/**
+ * Generates a subtle fibrous collagen weave bump texture for heart valve cusps & chordae tendineae.
+ */
+export function createFibrousValveBumpTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const imgData = ctx.createImageData(size, size);
+    const data = imgData.data;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const v = y / size;
+        const weave =
+          Math.sin(u * Math.PI * 24) * 0.35 +
+          Math.cos(v * Math.PI * 16 + u * Math.PI * 8) * 0.35;
+        const h = Math.sin(x * 21.13 + y * 91.71) * 29483.17;
+        const n = h - Math.floor(h);
+        const val = Math.floor(128 + weave * 56 + (n - 0.5) * 34);
+        const idx = (y * size + x) * 4;
+        data[idx] = val;
+        data[idx + 1] = val;
+        data[idx + 2] = val;
+        data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}

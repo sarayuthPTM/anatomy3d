@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   ExternalLink,
   HeartPulse,
+  Pause,
+  Play,
 } from 'lucide-react';
 import { AnatomicalPart } from '../types/anatomy';
 
@@ -18,9 +20,18 @@ interface InfoCardProps {
   onClose: () => void;
   onFocus: (part: AnatomicalPart) => void;
   onOpenHeartDeep?: () => void;
+  isHeartBeating?: boolean;
+  onToggleHeartBeat?: () => void;
 }
 
-export const InfoCard: React.FC<InfoCardProps> = ({ part, onClose, onFocus, onOpenHeartDeep }) => {
+export const InfoCard: React.FC<InfoCardProps> = ({
+  part,
+  onClose,
+  onFocus,
+  onOpenHeartDeep,
+  isHeartBeating = false,
+  onToggleHeartBeat,
+}) => {
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'functions' | 'clinical'>('overview');
 
@@ -88,14 +99,40 @@ export const InfoCard: React.FC<InfoCardProps> = ({ part, onClose, onFocus, onOp
                 {part.hierarchyPath.join(' › ')}
               </p>
             )}
-            {part.id === 'heart' && onOpenHeartDeep && (
-              <button
-                onClick={onOpenHeartDeep}
-                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-500/25 cursor-pointer transition"
-              >
-                <HeartPulse className="w-3.5 h-3.5 animate-pulse" />
-                ผ่าดู 4 ห้อง / 4 ลิ้น / หลอดเลือดเข้า-ออก
-              </button>
+            {part.id === 'heart' && (onOpenHeartDeep || onToggleHeartBeat) && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {onOpenHeartDeep && (
+                  <button
+                    onClick={onOpenHeartDeep}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-500/25 cursor-pointer transition"
+                  >
+                    <HeartPulse className={`w-3.5 h-3.5 ${isHeartBeating ? 'animate-pulse' : ''}`} />
+                    ผ่าดู 4 ห้อง / 4 ลิ้น / หลอดเลือดเข้า-ออก
+                  </button>
+                )}
+                {onToggleHeartBeat && (
+                  <button
+                    onClick={onToggleHeartBeat}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition ${
+                      isHeartBeating
+                        ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border-emerald-400/40'
+                        : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-400/40'
+                    }`}
+                  >
+                    {isHeartBeating ? (
+                      <>
+                        <Pause className="w-3 h-3" />
+                        กำลังเต้น • กดหยุด
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3" />
+                        หยุดเต้นแล้ว • กดให้เต้นต่อ
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
             )}
           </div>
 

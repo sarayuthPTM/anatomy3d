@@ -18,7 +18,13 @@ import { QuizModal } from './components/QuizModal';
 import { AdminModal } from './components/AdminModal';
 import { SearchBar } from './components/SearchBar';
 import { HeartDeepPanel } from './components/HeartDeepPanel';
-import { HEART_FLOW_STEPS, HeartStructureItem, HeartViewMode } from './data/heartGuideData';
+import {
+  HEART_FLOW_STEPS,
+  HeartColorTheme,
+  HeartSliceAxis,
+  HeartStructureItem,
+  HeartViewMode,
+} from './data/heartGuideData';
 import { initialSystemLayers, cameraPresets, anatomicalParts } from './data/anatomyData';
 import { AnatomicalPart, CameraPreset, Gender, SiteSettings, SystemLayerMap } from './types/anatomy';
 import {
@@ -64,6 +70,16 @@ export const App: React.FC = () => {
   const [heartViewMode, setHeartViewMode] = useState<HeartViewMode>('off');
   const [heartHighlightNodes, setHeartHighlightNodes] = useState<string[]>([]);
   const [activeHeartFlowStep, setActiveHeartFlowStep] = useState<number | null>(null);
+  const [heartColorTheme, setHeartColorTheme] = useState<HeartColorTheme>('realistic');
+  const [heartSliceAxis, setHeartSliceAxis] = useState<HeartSliceAxis>('coronal');
+  const [heartSliceProgress, setHeartSliceProgress] = useState<number>(0.44);
+  const [heartSliceVessels, setHeartSliceVessels] = useState<boolean>(false);
+  // null = auto (stops immediately when heart is clicked or Heart Mode is open; resumes when closed)
+  const [manualHeartBeatOverride, setManualHeartBeatOverride] = useState<boolean | null>(null);
+  const isHeartBeating =
+    manualHeartBeatOverride !== null
+      ? manualHeartBeatOverride
+      : selectedPart?.id !== 'heart' && heartViewMode === 'off';
 
   // Teacher tools
   const [isAnnotating, setIsAnnotating] = useState(false);
@@ -93,6 +109,10 @@ export const App: React.FC = () => {
       });
     }
     setSelectedPart(part);
+    if (part?.id === 'heart' || part === null) {
+      // Clicking the heart ALWAYS stops beating immediately; deselecting restores auto-beating
+      setManualHeartBeatOverride(null);
+    }
     if (part && typeof window !== 'undefined' && window.innerWidth < 768) {
       setIsLayerPanelOpen(false);
     }
@@ -103,6 +123,10 @@ export const App: React.FC = () => {
       setGender(part.gender);
     }
     setSelectedPart(part);
+    if (part?.id === 'heart' || part === null) {
+      // Clicking the heart ALWAYS stops beating immediately; deselecting restores auto-beating
+      setManualHeartBeatOverride(null);
+    }
     if (part && typeof window !== 'undefined' && window.innerWidth < 768) {
       setIsLayerPanelOpen(false);
     }
@@ -146,6 +170,7 @@ export const App: React.FC = () => {
 
   const handleOpenHeartMode = (mode: Exclude<HeartViewMode, 'off'> = 'cutaway') => {
     setSelectedPart(null);
+    setManualHeartBeatOverride(null);
     setIsXray(false);
     setExplodeProgress(0);
     setHeartViewMode(mode);
@@ -160,6 +185,7 @@ export const App: React.FC = () => {
     setHeartViewMode('off');
     setHeartHighlightNodes([]);
     setActiveHeartFlowStep(null);
+    setManualHeartBeatOverride(null);
   };
 
   const handleSelectHeartStructure = (item: HeartStructureItem | null) => {
@@ -190,6 +216,11 @@ export const App: React.FC = () => {
     setHeartViewMode('off');
     setHeartHighlightNodes([]);
     setActiveHeartFlowStep(null);
+    setHeartColorTheme('realistic');
+    setHeartSliceAxis('coronal');
+    setHeartSliceProgress(0.44);
+    setHeartSliceVessels(false);
+    setManualHeartBeatOverride(null);
     setSystemLayers(initialSystemLayers);
     setSelectedPart(null);
     setIsXray(false);
@@ -302,6 +333,11 @@ export const App: React.FC = () => {
           isLaserPointer={isLaserPointer}
           heartViewMode={heartViewMode}
           heartHighlightNodes={heartHighlightNodes}
+          isHeartBeating={isHeartBeating}
+          heartColorTheme={heartColorTheme}
+          heartSliceAxis={heartSliceAxis}
+          heartSliceProgress={heartSliceProgress}
+          heartSliceVessels={heartSliceVessels}
         />
       </main>
 
@@ -324,9 +360,14 @@ export const App: React.FC = () => {
       {heartViewMode === 'off' && (
         <InfoCard
           part={selectedPart}
-          onClose={() => setSelectedPart(null)}
+          onClose={() => {
+            setSelectedPart(null);
+            setManualHeartBeatOverride(null);
+          }}
           onFocus={handleFocusPart}
           onOpenHeartDeep={() => handleOpenHeartMode('cutaway')}
+          isHeartBeating={isHeartBeating}
+          onToggleHeartBeat={() => setManualHeartBeatOverride(!isHeartBeating)}
         />
       )}
 
@@ -342,6 +383,16 @@ export const App: React.FC = () => {
           onHighlightStructure={handleSelectHeartStructure}
           onSelectFlowStep={handleSelectHeartFlowStep}
           activeFlowStep={activeHeartFlowStep}
+          isHeartBeating={isHeartBeating}
+          onToggleHeartBeat={() => setManualHeartBeatOverride(!isHeartBeating)}
+          colorTheme={heartColorTheme}
+          onChangeColorTheme={setHeartColorTheme}
+          sliceAxis={heartSliceAxis}
+          onChangeSliceAxis={setHeartSliceAxis}
+          sliceProgress={heartSliceProgress}
+          onChangeSliceProgress={setHeartSliceProgress}
+          sliceVessels={heartSliceVessels}
+          onToggleSliceVessels={() => setHeartSliceVessels((v) => !v)}
           onClose={handleCloseHeartMode}
         />
       )}

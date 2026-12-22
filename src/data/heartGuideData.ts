@@ -1,5 +1,9 @@
 export type HeartViewMode = 'off' | 'full' | 'cutaway' | 'vessels' | 'valves';
 
+export type HeartColorTheme = 'realistic' | 'diagram';
+
+export type HeartSliceAxis = 'coronal' | 'sagittal' | 'transverse';
+
 export type HeartPartCategory = 'chambers' | 'valves' | 'inflow' | 'outflow' | 'coronary';
 
 export type HeartBloodType = 'deoxygenated' | 'oxygenated' | 'valve' | 'mixed';
@@ -71,6 +75,8 @@ export const HEART_OUTFLOW_NODES = [
   'Left pulmonary artery',
   'Ascending aorta',
   'Aortic arch',
+  'Brachiocephalic trunk',
+  'Thoracic aorta',
 ];
 
 export const HEART_CORONARY_NODES = [
@@ -131,6 +137,8 @@ export const HEART_NODE_COLORS: Record<string, string> = {
   // Oxygenated great vessels & pulmonary veins (vivid medical red)
   'Ascending aorta': '#dc2626',
   'Aortic arch': '#ef4444',
+  'Brachiocephalic trunk': '#dc2626',
+  'Thoracic aorta': '#b91c1c',
   'Right superior pulmonary vein': '#e11d48',
   'Right inferior pulmonary vein': '#e11d48',
   'Left superior pulmonary vein': '#e11d48',
@@ -141,6 +149,56 @@ export const HEART_NODE_COLORS: Record<string, string> = {
   'Circumflex artery of heart': '#f43f5e',
   'Right inferolateral branch of right coronary artery': '#fb7185',
   'Septal branches of anterior interventricular artery': '#fb7185',
+};
+
+// Lifelike wet anatomical specimen colors (used with baked myocardium vertex colors & clearcoat)
+export const HEART_ANATOMICAL_COLORS: Record<string, string> = {
+  // Right chambers (fallback if vertexColors absent — real GLB uses baked epicardium + sulcus fat + endocardium)
+  'Right atrium': '#732736',
+  'Right ventricle': '#962e29',
+  'Left atrium': '#7a2830',
+  'Left ventricle': '#8c2824',
+  // Papillary muscles (rich reddish cardiac muscle tissue)
+  'Anterior papillary muscle of right ventricle': '#bc5452',
+  'Inferior papillary muscle of right ventricle': '#bc5452',
+  'Septal papillary muscle of right ventricle': '#bc5452',
+  'Inferior papillary muscle of left ventricle': '#b94b49',
+  // Valves (glistening ivory-pearl fibrous collagen cusps with built-in sculpted chordae tendineae)
+  'Inferior leaflet of right atrioventricular valve': '#f3e9d3',
+  'Septal leaflet of right atrioventricular valve': '#f3e9d3',
+  'Posterior leaflet of left atrioventricular valve': '#f6edda',
+  'Anterior semilunar leaflet of pulmonary valve': '#efe9dc',
+  'Right semilunar leaflet of pulmonary valve': '#efe9dc',
+  'Left semilunar leaflet of pulmonary valve': '#efe9dc',
+  'Right coronary leaflet': '#f4ead6',
+  'Left coronary leaflet': '#f4ead6',
+  'Non-coronary leaflet': '#f4ead6',
+  // Deoxygenated great veins & pulmonary trunk (natural dusky slate-blue vascular wall)
+  'Superior vena cava': '#3f567d',
+  'Inferior vena cava (thoracic part)': '#3a5076',
+  'Coronary sinus': '#46618b',
+  'Pulmonary trunk': '#4b5f86',
+  'Bifurcation of pulmonary trunk': '#4b5f86',
+  'Right pulmonary artery': '#485d83',
+  'Left pulmonary artery': '#485d83',
+  'Great cardiac vein': '#3d5886',
+  'Middle cardiac vein': '#3d5886',
+  'Inferior vein of left ventricle': '#3d5886',
+  // Oxygenated great arteries & pulmonary veins (natural muscular crimson-coral)
+  'Ascending aorta': '#a9342f',
+  'Aortic arch': '#ac3731',
+  'Brachiocephalic trunk': '#a8332e',
+  'Thoracic aorta': '#9c2d29',
+  'Right superior pulmonary vein': '#a93d44',
+  'Right inferior pulmonary vein': '#a93d44',
+  'Left superior pulmonary vein': '#a93d44',
+  'Left inferior pulmonary vein': '#a93d44',
+  'Right coronary artery': '#b82e2b',
+  'Left coronary artery': '#b82e2b',
+  'Anterior interventricular artery': '#c43531',
+  'Circumflex artery of heart': '#b82e2b',
+  'Right inferolateral branch of right coronary artery': '#c43531',
+  'Septal branches of anterior interventricular artery': '#c43531',
 };
 
 export const HEART_STRUCTURES: HeartStructureItem[] = [
@@ -315,8 +373,18 @@ export const HEART_STRUCTURES: HeartStructureItem[] = [
     ta2Latin: 'Aorta ascendens / Arcus aortae',
     category: 'outflow',
     bloodType: 'oxygenated',
-    nodes: ['Ascending aorta', 'Aortic arch'],
-    descriptionTh: 'หลอดเลือดแดงใหญ่ที่สุดของร่างกาย รับเลือดแดงออกจากห้องล่างซ้ายแล้วโค้งส่งแขนงขึ้นไปเลี้ยงสมอง แขน และลงไปทั่วลำตัว',
+    nodes: ['Ascending aorta', 'Aortic arch', 'Brachiocephalic trunk'],
+    descriptionTh: 'หลอดเลือดแดงใหญ่ที่สุดของร่างกาย รับเลือดแดงออกจากห้องล่างซ้ายผ่านโคนเอออร์ตา แล้วโค้งส่งแขนง Brachiocephalic trunk ขึ้นไปเลี้ยงศีรษะ แขน และลำตัวส่วนบน',
+  },
+  {
+    id: 'thoracic_aorta',
+    labelTh: 'เอออร์ตาส่วนอก (Descending Aorta)',
+    nameEn: 'Thoracic (Descending) Aorta',
+    ta2Latin: 'Pars thoracica aortae',
+    category: 'outflow',
+    bloodType: 'oxygenated',
+    nodes: ['Thoracic aorta'],
+    descriptionTh: 'ต่อลงมาจากส่วนโค้งเอออร์ตา วิ่งทอดลงด้านหลังหัวใจเพื่อนำเลือดแดงลงไปเลี้ยงอวัยวะในทรวงอก ช่องท้อง และขาทั้งสองข้าง',
   },
 
   // 5. Coronary supply

@@ -12,13 +12,18 @@ import {
   GitBranch,
   Disc,
   Play,
+  Pause,
   List,
+  Scissors,
+  Palette,
 } from 'lucide-react';
 import {
   HEART_FLOW_STEPS,
   HEART_STRUCTURES,
   HeartBloodType,
+  HeartColorTheme,
   HeartPartCategory,
+  HeartSliceAxis,
   HeartStructureItem,
   HeartViewMode,
 } from '../data/heartGuideData';
@@ -30,6 +35,16 @@ interface HeartDeepPanelProps {
   onHighlightStructure: (item: HeartStructureItem | null) => void;
   onSelectFlowStep: (stepIndex: number) => void;
   activeFlowStep: number | null;
+  isHeartBeating: boolean;
+  onToggleHeartBeat: () => void;
+  colorTheme: HeartColorTheme;
+  onChangeColorTheme: (theme: HeartColorTheme) => void;
+  sliceAxis: HeartSliceAxis;
+  onChangeSliceAxis: (axis: HeartSliceAxis) => void;
+  sliceProgress: number;
+  onChangeSliceProgress: (val: number) => void;
+  sliceVessels: boolean;
+  onToggleSliceVessels: () => void;
   onClose: () => void;
 }
 
@@ -40,9 +55,15 @@ const MODE_BUTTONS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'full', label: 'ครบ 4 ห้อง', shortLabel: '4 ห้อง', icon: Eye },
-  { id: 'cutaway', label: 'ผ่าดูลิ้นหัวใจ', shortLabel: 'ผ่าดูลิ้น', icon: Layers },
+  { id: 'cutaway', label: 'ผ่าดูด้านในจริง', shortLabel: 'ผ่าจริง', icon: Scissors },
   { id: 'vessels', label: 'หลอดเลือดเข้า-ออก', shortLabel: 'เข้า-ออก', icon: GitBranch },
   { id: 'valves', label: 'เฉพาะลิ้น 4 ลิ้น', shortLabel: '4 ลิ้น', icon: Disc },
+];
+
+const SLICE_AXES: Array<{ id: HeartSliceAxis; label: string }> = [
+  { id: 'coronal', label: 'หน้า-หลัง' },
+  { id: 'sagittal', label: 'ซ้าย-ขวา' },
+  { id: 'transverse', label: 'บน-ล่าง' },
 ];
 
 const CATEGORY_TABS: Array<{ id: HeartPartCategory; label: string }> = [
@@ -81,6 +102,16 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
   onHighlightStructure,
   onSelectFlowStep,
   activeFlowStep,
+  isHeartBeating,
+  onToggleHeartBeat,
+  colorTheme,
+  onChangeColorTheme,
+  sliceAxis,
+  onChangeSliceAxis,
+  sliceProgress,
+  onChangeSliceProgress,
+  sliceVessels,
+  onToggleSliceVessels,
   onClose,
 }) => {
   // Default collapsed on mobile so 100% of the 3D heart stays visible immediately!
@@ -132,20 +163,20 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
     <div
       className={`fixed z-50 left-2.5 right-2.5 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] md:left-auto md:right-4 md:top-20 md:bottom-auto flex flex-col transition-all ${
         isExpanded
-          ? 'md:w-[356px] max-h-[42dvh] md:max-h-[calc(100vh-11.5rem)]'
-          : 'md:w-[332px] max-h-[32dvh]'
+          ? 'md:w-[362px] max-h-[45dvh] md:max-h-[calc(100vh-11.5rem)]'
+          : 'md:w-[344px] max-h-[38dvh]'
       }`}
     >
       <div className="glass-panel rounded-2xl border border-rose-500/40 shadow-2xl overflow-hidden flex flex-col max-h-full text-slate-100">
         {/* Compact Header */}
-        <div className="px-3 py-2 bg-gradient-to-r from-rose-950/90 via-slate-900/95 to-slate-900/95 border-b border-rose-500/30 flex items-center justify-between gap-2 flex-shrink-0">
+        <div className="px-3 py-2 bg-gradient-to-r from-rose-950/90 via-slate-900/95 to-slate-900/95 border-b border-rose-500/30 flex items-center justify-between gap-1.5 flex-shrink-0">
           <button
             onClick={() => setIsExpanded((v) => !v)}
             className="flex items-center gap-2 min-w-0 text-left cursor-pointer flex-1"
             title={isExpanded ? 'ย่อแผงข้อมูลเพื่อดูภาพหัวใจเต็มตา' : 'ขยายดูรายการและคำอธิบาย'}
           >
             <div className="w-7 h-7 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-300 flex items-center justify-center flex-shrink-0">
-              <HeartPulse className="w-3.5 h-3.5 animate-pulse" />
+              <HeartPulse className={`w-3.5 h-3.5 ${isHeartBeating ? 'animate-pulse' : ''}`} />
             </div>
             <div className="min-w-0">
               <h3 className="font-black text-xs sm:text-sm text-white truncate leading-tight">
@@ -156,12 +187,26 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
                   ? `กำลังชี้: ${selectedItem.labelTh}`
                   : currentStepObj && !isExpanded
                   ? `ขั้น ${currentStepObj.step}/10: ${currentStepObj.titleTh}`
-                  : '4 ห้อง • 4 ลิ้น • เส้นเลือดเข้า-ออก'}
+                  : isHeartBeating
+                  ? 'กำลังเต้น (72 BPM)'
+                  : 'หยุดเต้นแล้ว • พร้อมผ่าสำรวจ'}
               </p>
             </div>
           </button>
 
           <div className="flex items-center gap-1 flex-shrink-0">
+            {/* Heartbeat Play/Pause button always 1 tap away */}
+            <button
+              onClick={onToggleHeartBeat}
+              className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                isHeartBeating
+                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border-emerald-400/40'
+                  : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border-amber-400/40'
+              }`}
+              title={isHeartBeating ? 'หยุดการเต้นของหัวใจ' : 'ให้หัวใจเต้นต่อ'}
+            >
+              {isHeartBeating ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            </button>
             <button
               onClick={() => setIsExpanded((v) => !v)}
               className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border transition cursor-pointer ${
@@ -223,6 +268,27 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
             })}
           </div>
 
+          {/* Live 3D Section Cutaway Slider (visible whenever cutaway mode is active!) */}
+          {mode === 'cutaway' && (
+            <div className="flex items-center gap-2 px-2 py-1 rounded-xl bg-rose-950/45 border border-rose-500/30">
+              <Layers className="w-3.5 h-3.5 text-rose-300 flex-shrink-0" />
+              <span className="text-[10px] font-bold text-rose-200 whitespace-nowrap">แนวผ่า</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={sliceProgress}
+                onChange={(e) => onChangeSliceProgress(parseFloat(e.target.value))}
+                className="flex-1 h-1.5 accent-rose-400 cursor-pointer"
+                aria-label="เลื่อนแนวผ่าตัดหัวใจ"
+              />
+              <span className="text-[10px] font-mono text-rose-200 w-7 text-right">
+                {Math.round(sliceProgress * 100)}%
+              </span>
+            </div>
+          )}
+
           {/* Slim Blood Flow Tour Bar visible even when collapsed */}
           {!isExpanded && (
             <div className="flex items-center justify-between gap-2 px-2 py-1 rounded-xl bg-sky-950/50 border border-sky-500/30">
@@ -274,21 +340,101 @@ export const HeartDeepPanel: React.FC<HeartDeepPanelProps> = ({
         {/* Expandable Details Drawer */}
         {isExpanded && (
           <div className="p-3 space-y-2.5 overflow-y-auto flex-1 min-h-0">
-            {/* Color Legend */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-[10px]">
-              <span className="inline-flex items-center gap-1 text-blue-300 font-semibold">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
-                เลือดดำ (CO₂)
-              </span>
-              <span className="inline-flex items-center gap-1 text-rose-300 font-semibold">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                เลือดแดง (O₂)
-              </span>
-              <span className="inline-flex items-center gap-1 text-amber-200 font-semibold">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-100" />
-                ลิ้นหัวใจ
-              </span>
+            {/* Realistic vs Textbook Diagram Color Switch */}
+            <div className="p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center gap-1.5">
+              <Palette className="w-3.5 h-3.5 text-amber-300 ml-1 flex-shrink-0" />
+              <button
+                onClick={() => onChangeColorTheme('realistic')}
+                className={`flex-1 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                  colorTheme === 'realistic'
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                สีจริงกายวิภาค
+              </button>
+              <button
+                onClick={() => onChangeColorTheme('diagram')}
+                className={`flex-1 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                  colorTheme === 'diagram'
+                    ? 'bg-sky-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                แยกสีแดง-น้ำเงิน
+              </button>
             </div>
+
+            {/* Cutaway Plane Orientation & Slice Vessels Toggle */}
+            {mode === 'cutaway' && (
+              <div className="p-2 rounded-xl bg-rose-950/35 border border-rose-500/25 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold text-rose-200">ระนาบผ่าตัด 3 มิติ</span>
+                  <button
+                    onClick={onToggleSliceVessels}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition cursor-pointer ${
+                      sliceVessels
+                        ? 'bg-rose-500/30 text-rose-100 border-rose-400/50'
+                        : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    {sliceVessels ? 'ผ่าหลอดเลือดด้วย: เปิด' : 'คงหลอดเลือดไว้'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {SLICE_AXES.map((ax) => (
+                    <button
+                      key={ax.id}
+                      onClick={() => onChangeSliceAxis(ax.id)}
+                      className={`py-1 rounded-lg text-[10px] font-bold transition cursor-pointer border ${
+                        sliceAxis === ax.id
+                          ? 'bg-rose-500 text-white border-rose-300'
+                          : 'bg-slate-900/90 text-slate-300 border-slate-800 hover:border-slate-600'
+                      }`}
+                    >
+                      {ax.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Color Legend */}
+            {colorTheme === 'realistic' ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-[10px]">
+                <span className="inline-flex items-center gap-1 text-rose-200 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#8c2824]" />
+                  กล้ามเนื้อ
+                </span>
+                <span className="inline-flex items-center gap-1 text-amber-200 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#e2c07a]" />
+                  ไขมันหลอดเลือด
+                </span>
+                <span className="inline-flex items-center gap-1 text-rose-100 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#c77a71]" />
+                  เยื่อบุใน
+                </span>
+                <span className="inline-flex items-center gap-1 text-amber-100 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#f3e9d3]" />
+                  ลิ้นหัวใจ
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-[10px]">
+                <span className="inline-flex items-center gap-1 text-blue-300 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                  เลือดดำ (CO₂)
+                </span>
+                <span className="inline-flex items-center gap-1 text-rose-300 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                  เลือดแดง (O₂)
+                </span>
+                <span className="inline-flex items-center gap-1 text-amber-200 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-100" />
+                  ลิ้นหัวใจ
+                </span>
+              </div>
+            )}
 
             {/* 10-Step Interactive Blood Flow Tour */}
             <div className="p-2.5 rounded-xl bg-gradient-to-r from-sky-950/60 to-rose-950/50 border border-sky-500/30 space-y-2">

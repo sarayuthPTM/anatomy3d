@@ -6,7 +6,7 @@ import { buildAnatomyScene, AnatomyModelSystem } from '../lib/anatomyModelBuilde
 import { createStudioPedestalTexture } from '../lib/anatomyMaterials';
 import { AnatomicalPart, CameraPreset, Gender, SystemLayerMap } from '../types/anatomy';
 import { anatomicalParts } from '../data/anatomyData';
-import { HeartViewMode } from '../data/heartGuideData';
+import { HeartColorTheme, HeartSliceAxis, HeartViewMode } from '../data/heartGuideData';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 
 interface AnatomyCanvasProps {
@@ -24,6 +24,11 @@ interface AnatomyCanvasProps {
   isLaserPointer: boolean;
   heartViewMode: HeartViewMode;
   heartHighlightNodes: string[];
+  isHeartBeating: boolean;
+  heartColorTheme: HeartColorTheme;
+  heartSliceAxis: HeartSliceAxis;
+  heartSliceProgress: number;
+  heartSliceVessels: boolean;
   onCaptureSnapshotReady?: (dataUrl: string) => void;
 }
 
@@ -42,6 +47,11 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   isLaserPointer,
   heartViewMode,
   heartHighlightNodes,
+  isHeartBeating,
+  heartColorTheme,
+  heartSliceAxis,
+  heartSliceProgress,
+  heartSliceVessels,
   onCaptureSnapshotReady,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -157,6 +167,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     renderer.toneMappingExposure = 0.88;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = false;
+    renderer.localClippingEnabled = true;
     rendererRef.current = renderer;
 
     // 4. Procedural Studio Environment IBL (zero external download!)
@@ -312,60 +323,88 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     };
   }, []);
 
-  // Heart Deep Dissection Mode (4 chambers, 4 valves, inflow/outflow great vessels)
+  // Heartbeat Play/Pause control (stops immediately when heart is clicked or dissected!)
+  useEffect(() => {
+    const sys = modelSystemRef.current;
+    if (!sys) return;
+    sys.setHeartBeating(isHeartBeating);
+  }, [isHeartBeating]);
+
+  // Real-time 3D clipping plane update (zero shader/material churn while dragging slice slider!)
+  useEffect(() => {
+    const sys = modelSystemRef.current;
+    if (!sys) return;
+    sys.updateHeartSlicePlane(heartSliceAxis, heartSliceProgress);
+  }, [heartSliceAxis, heartSliceProgress]);
+
+  // Heart Deep Dissection Mode materials (4 chambers, 4 valves, inflow/outflow great vessels)
   // Kept BEFORE updateMaterials so exiting Heart Mode to search an organ restores
   // base materials first and applies the new sub-organ highlight cleanly.
   const prevHeartModeRef = useRef<HeartViewMode>('off');
+  const prevHeartCameraKeyRef = useRef<string>('');
   useEffect(() => {
     const sys = modelSystemRef.current;
     if (!sys) return;
     const prev = prevHeartModeRef.current;
     prevHeartModeRef.current = heartViewMode;
 
-    sys.setHeartFocusMode(heartViewMode, heartHighlightNodes);
+    sys.setHeartFocusMode(
+      heartViewMode,
+      heartHighlightNodes,
+      heartColorTheme,
+      heartSliceAxis,
+      heartSliceProgress,
+      heartSliceVessels
+    );
+
+    const camKey = `${heartViewMode}|${heartHighlightNodes.join(',')}`;
+    const shouldFlyCamera = camKey !== prevHeartCameraKeyRef.current;
+    prevHeartCameraKeyRef.current = camKey;
 
     if (heartViewMode !== 'off') {
       setHoveredPart(null);
-      const targetInfo = sys.getHeartFocusTarget(heartHighlightNodes);
-      if (targetInfo) {
-        const containerW = containerRef.current?.clientWidth || window.innerWidth || 1024;
-        const containerH = containerRef.current?.clientHeight || window.innerHeight || 768;
-        const isMobilePortrait = containerW < 768;
-        const aspect = containerW / Math.max(containerH, 1);
+      if (shouldFlyCamera) {
+        const targetInfo = sys.getHeartFocusTarget(heartHighlightNodes);
+        if (targetInfo) {
+          const containerW = containerRef.current?.clientWidth || window.innerWidth || 1024;
+          const containerH = containerRef.current?.clientHeight || window.innerHeight || 768;
+          const isMobilePortrait = containerW < 768;
+          const aspect = containerW / Math.max(containerH, 1);
 
-        // Widen camera slightly on narrow portrait phones so SVC, Aortic arch & IVC all fit!
-        const distScale = isMobilePortrait
-          ? Math.max(1.22, Math.min(1.6, 0.88 / Math.max(aspect, 0.42)))
-          : 1.0;
-        const dist = targetInfo.distance * distScale;
+          // Widen camera slightly on narrow portrait phones so SVC, Aortic arch & IVC all fit!
+          const distScale = isMobilePortrait
+            ? Math.max(1.22, Math.min(1.6, 0.88 / Math.max(aspect, 0.42)))
+            : 1.0;
+          const dist = targetInfo.distance * distScale;
 
-        // Frame heart in the clear zone:
-        // - Mobile: slightly higher on screen (shift lookAt Y down) above compact bottom panel
-        // - Desktop: slightly left of center (shift lookAt X right) clear of right-side panel
-        const shiftX = !isMobilePortrait
-          ? (heartHighlightNodes.length > 0 ? dist * 0.10 : dist * 0.14)
-          : 0;
-        const shiftY = isMobilePortrait ? -(dist * 0.05) : 0.01;
+          // Frame heart in the clear zone:
+          // - Mobile: slightly higher on screen (shift lookAt Y down) above compact bottom panel
+          // - Desktop: slightly left of center (shift lookAt X right) clear of right-side panel
+          const shiftX = !isMobilePortrait
+            ? (heartHighlightNodes.length > 0 ? dist * 0.10 : dist * 0.14)
+            : 0;
+          const shiftY = isMobilePortrait ? -(dist * 0.05) : 0.01;
 
-        const lookX = targetInfo.target[0] + shiftX;
-        const lookY = targetInfo.target[1] + shiftY;
-        const lookZ = targetInfo.target[2];
+          const lookX = targetInfo.target[0] + shiftX;
+          const lookY = targetInfo.target[1] + shiftY;
+          const lookZ = targetInfo.target[2];
 
-        targetLookAt.current = new THREE.Vector3(lookX, lookY, lookZ);
-        // Slightly angled front-left view so chambers, aorta, vena cava & pulmonary trunk read clearly!
-        const angleX = heartHighlightNodes.length > 0 ? 0.08 : 0.18;
-        const angleY = heartHighlightNodes.length > 0 ? 0.05 : 0.10;
-        targetCamPos.current = new THREE.Vector3(
-          lookX + angleX,
-          lookY + angleY,
-          lookZ + dist
-        );
+          targetLookAt.current = new THREE.Vector3(lookX, lookY, lookZ);
+          // Slightly angled front-left view so chambers, aorta, vena cava & pulmonary trunk read clearly!
+          const angleX = heartHighlightNodes.length > 0 ? 0.08 : 0.18;
+          const angleY = heartHighlightNodes.length > 0 ? 0.05 : 0.10;
+          targetCamPos.current = new THREE.Vector3(
+            lookX + angleX,
+            lookY + angleY,
+            lookZ + dist
+          );
+        }
       }
     } else if (prev !== 'off') {
       targetLookAt.current = new THREE.Vector3(0, 0.5, 0);
       targetCamPos.current = new THREE.Vector3(0, 0.7, 6.5);
     }
-  }, [heartViewMode, heartHighlightNodes]);
+  }, [heartViewMode, heartHighlightNodes, heartColorTheme, heartSliceVessels]);
 
   // Update Materials & lazy-load any newly enabled layers (muscular, nervous, female)
   useEffect(() => {
