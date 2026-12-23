@@ -2,6 +2,11 @@
 
 :root {
   --app-font: 'Prompt', 'Sarabun', system-ui, sans-serif;
+  --font-sans: var(--app-font);
+}
+
+@theme {
+  --font-sans: var(--app-font);
 }
 
 @layer base {
@@ -9,15 +14,26 @@
     box-sizing: border-box;
   }
 
+  html,
   body {
     margin: 0;
     padding: 0;
+    font-family: var(--app-font);
+  }
+
+  body {
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
     background-color: #030712;
     color: #f8fafc;
-    font-family: var(--app-font);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
   }
 }
 

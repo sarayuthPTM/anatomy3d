@@ -494,8 +494,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     }
   };
 
+  const activeFontStack = `'${siteForm.fontFamily || 'Prompt'}', 'Sarabun', system-ui, sans-serif`;
+
   return (
-    <div className="fixed inset-0 z-50 w-screen h-screen bg-slate-50 text-slate-800 flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 w-screen h-screen bg-slate-50 text-slate-800 flex flex-col overflow-hidden"
+      style={{ fontFamily: activeFontStack }}
+    >
       {/* PIN Login View (Clean centered white card on airy light canvas) */}
       {!isAuthed ? (
         <>
@@ -535,8 +540,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 </div>
                 <h3 className="text-xl font-black text-slate-900">เข้าสู่ระบบผู้ดูแล (ครูผู้สอน)</h3>
                 <p className="text-xs sm:text-sm text-slate-500">
-                  กรอกรหัสผ่าน Admin PIN เพื่อจัดการข้อสอบ เวลาเรียน ตัวอักษร และข้อมูลระบบ (ค่าเริ่มต้น:{' '}
-                  <code className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-mono font-bold">1234</code>)
+                  กรอกรหัสผ่าน Admin PIN เพื่อจัดการข้อสอบ เวลาเรียน ตัวอักษร และข้อมูลระบบ
                 </p>
               </div>
 

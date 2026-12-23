@@ -493,7 +493,7 @@ export async function fetchAdminData(pin: string): Promise<{
         return {
           ok: false,
           source: 'firebase',
-          error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง (ค่าเริ่มต้น: 1234)',
+          error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง',
         };
       }
       const [settings, questions, scores] = await Promise.all([
@@ -526,7 +526,7 @@ export async function fetchAdminData(pin: string): Promise<{
     return {
       ok: false,
       source: 'local',
-      error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง (ค่าเริ่มต้นโหมดออฟไลน์คือ 1234)',
+      error: 'รหัสผ่าน Admin PIN ไม่ถูกต้อง',
     };
   }
   return {
@@ -731,6 +731,11 @@ export function applySiteSettingsToDocument(site: SiteSettings): void {
   if (typeof document === 'undefined') return;
   const fontStack = `'${site.fontFamily || 'Prompt'}', 'Sarabun', system-ui, sans-serif`;
   document.documentElement.style.setProperty('--app-font', fontStack);
+  document.documentElement.style.setProperty('--font-sans', fontStack);
+  document.documentElement.style.fontFamily = fontStack;
+  if (document.body) {
+    document.body.style.fontFamily = fontStack;
+  }
   const scalePx = site.fontScale === 'small' ? '14.5px' : site.fontScale === 'large' ? '17.5px' : '16px';
   document.documentElement.style.fontSize = scalePx;
   document.title = site.schoolName
