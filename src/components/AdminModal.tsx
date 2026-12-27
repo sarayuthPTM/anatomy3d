@@ -589,6 +589,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     {pingResult.text}
                   </p>
                 )}
+                <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 space-y-0.5">
+                  <p>ผู้พัฒนาเว็บไซต์: <strong className="text-[#1E3A8A]">ว่าที่ ร.ต.ศรายุทธ</strong></p>
+                  <p>ผู้ตรวจสอบความถูกต้องของร่างกายทั้งหมด: <strong className="text-amber-700">นางสาวเจตินาร์</strong></p>
+                </div>
               </div>
             </div>
           </main>
@@ -737,6 +741,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 {siteForm.teacherName && (
                   <p className="text-[11px] text-slate-500 truncate">ผู้สอน: {siteForm.teacherName}</p>
                 )}
+                <div className="pt-1.5 border-t border-slate-200 text-[10.5px] text-slate-600 space-y-0.5 leading-snug">
+                  <p>พัฒนาเว็บ: <strong className="text-[#1E3A8A]">ว่าที่ ร.ต.ศรายุทธ</strong></p>
+                  <p>ตรวจสอบกายวิภาค: <strong className="text-amber-700">นางสาวเจตินาร์</strong></p>
+                </div>
                 <div className="flex items-center justify-between pt-1.5 border-t border-slate-200 text-[11px]">
                   <span className="text-slate-500">ฟอนต์: <strong className="text-slate-700">{siteForm.fontFamily}</strong></span>
                   <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">

@@ -65,7 +65,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   teacherName: '',
   contactText: '',
   announcementText: '',
-  footerText: 'สื่อการสอนกายวิภาคศาสตร์ 3 มิติเพื่อการศึกษา',
+  footerText: 'พัฒนาเว็บไซต์โดย ว่าที่ ร.ต.ศรายุทธ • ตรวจสอบความถูกต้องทางกายวิภาคโดย นางสาวเจตินาร์',
   fontFamily: 'Prompt',
   fontScale: 'normal',
   primaryColor: '#1E3A8A',

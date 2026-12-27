@@ -468,6 +468,19 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Subtle Developer & Reviewer Credit Line (desktop bottom edge, zero 3D/mobile overlap) */}
+      {!isAdminOpen && (
+        <button
+          onClick={() => setIsHelpOpen(true)}
+          className="hidden sm:flex fixed bottom-0.5 left-1/2 -translate-x-1/2 z-30 items-center gap-2 px-3 py-0.5 rounded-full text-[10px] text-slate-400/90 hover:text-white hover:bg-slate-900/80 transition cursor-pointer whitespace-nowrap"
+          title="ดูข้อมูลคณะผู้จัดทำและคู่มือการใช้งาน"
+        >
+          <span>พัฒนาเว็บโดย <strong className="text-sky-300/95 font-semibold">ว่าที่ ร.ต.ศรายุทธ</strong></span>
+          <span className="text-slate-600">•</span>
+          <span>ตรวจสอบความถูกต้องของร่างกายทั้งหมดโดย <strong className="text-amber-300/95 font-semibold">นางสาวเจตินาร์</strong></span>
+        </button>
+      )}
+
       {/* Teacher Admin Backend (Full-Screen Light Sidebar Dashboard) */}
       <AdminModal
         isOpen={isAdminOpen}
@@ -531,6 +544,24 @@ export const App: React.FC = () => {
                   <li>• <strong>แคปภาพความละเอียดสูง:</strong> บันทึกภาพมุมมอง 3D รวมเส้นวาด นำไปใช้ทำใบงานและสไลด์สอนได้ทันที</li>
                   <li>• <strong>แบบทดสอบ 3D (Quiz):</strong> กิจกรรมทายชื่อและหน้าที่อวัยวะพร้อมระบบเฉลย</li>
                 </ul>
+              </div>
+
+              {/* Developer & Anatomical Verification Credits */}
+              <div className="p-3.5 rounded-2xl bg-gradient-to-br from-slate-900 to-sky-950/70 border border-amber-400/30 space-y-2">
+                <h4 className="font-bold text-amber-300 text-xs flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  คณะผู้จัดทำและตรวจสอบความถูกต้อง
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-500/20">
+                    <span className="text-slate-400 block">ผู้พัฒนาเว็บไซต์และระบบ</span>
+                    <strong className="text-sky-300 text-xs font-bold">ว่าที่ ร.ต.ศรายุทธ</strong>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-950/60 border border-amber-500/20">
+                    <span className="text-slate-400 block">ผู้ตรวจสอบความถูกต้องของร่างกายทั้งหมด</span>
+                    <strong className="text-amber-300 text-xs font-bold">นางสาวเจตินาร์</strong>
+                  </div>
+                </div>
               </div>
 
               {/* Subtle live usage summary badge */}
