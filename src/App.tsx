@@ -475,9 +475,9 @@ export const App: React.FC = () => {
           className="hidden sm:flex fixed bottom-0.5 left-1/2 -translate-x-1/2 z-30 items-center gap-2 px-3 py-0.5 rounded-full text-[10px] text-slate-400/90 hover:text-white hover:bg-slate-900/80 transition cursor-pointer whitespace-nowrap"
           title="ดูข้อมูลคณะผู้จัดทำและคู่มือการใช้งาน"
         >
-          <span>พัฒนาเว็บโดย <strong className="text-sky-300/95 font-semibold">ว่าที่ ร.ต.ศรายุทธ</strong></span>
+          <span>พัฒนาเว็บโดย <strong className="text-sky-300/95 font-semibold">ว่าที่ ร.ต.ศรายุทธ พงค์ทองเมือง</strong> (Antigravity)</span>
           <span className="text-slate-600">•</span>
-          <span>ตรวจสอบความถูกต้องของร่างกายทั้งหมดโดย <strong className="text-amber-300/95 font-semibold">นางสาวเจตินาร์</strong></span>
+          <span>ตรวจสอบความถูกต้องของเนื้อหากายวิภาคของร่างกายทั้งหมดโดย <strong className="text-amber-300/95 font-semibold">นางสาวเจตินาร์ นายนุ้ย</strong></span>
         </button>
       )}
 
@@ -555,11 +555,12 @@ export const App: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                   <div className="p-2.5 rounded-xl bg-slate-950/60 border border-sky-500/20">
                     <span className="text-slate-400 block">ผู้พัฒนาเว็บไซต์และระบบ</span>
-                    <strong className="text-sky-300 text-xs font-bold">ว่าที่ ร.ต.ศรายุทธ</strong>
+                    <strong className="text-sky-300 text-xs font-bold block">ว่าที่ ร.ต.ศรายุทธ พงค์ทองเมือง</strong>
+                    <span className="text-[10px] text-slate-400 block mt-0.5">พัฒนาเว็บเองโดยใช้ Antigravity ในการเขียนโค้ด</span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-950/60 border border-amber-500/20">
-                    <span className="text-slate-400 block">ผู้ตรวจสอบความถูกต้องของร่างกายทั้งหมด</span>
-                    <strong className="text-amber-300 text-xs font-bold">นางสาวเจตินาร์</strong>
+                    <span className="text-slate-400 block">ผู้ตรวจสอบความถูกต้องของเนื้อหากายวิภาคของร่างกายทั้งหมด</span>
+                    <strong className="text-amber-300 text-xs font-bold block">นางสาวเจตินาร์ นายนุ้ย</strong>
                   </div>
                 </div>
               </div>

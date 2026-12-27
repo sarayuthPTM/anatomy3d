@@ -65,7 +65,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   teacherName: '',
   contactText: '',
   announcementText: '',
-  footerText: 'พัฒนาเว็บไซต์โดย ว่าที่ ร.ต.ศรายุทธ • ตรวจสอบความถูกต้องทางกายวิภาคโดย นางสาวเจตินาร์',
+  footerText: 'พัฒนาเว็บไซต์โดย ว่าที่ ร.ต.ศรายุทธ พงค์ทองเมือง (ใช้ Antigravity ในการเขียนโค้ด) • ตรวจสอบความถูกต้องของเนื้อหากายวิภาคของร่างกายทั้งหมดโดย นางสาวเจตินาร์ นายนุ้ย',
   fontFamily: 'Prompt',
   fontScale: 'normal',
   primaryColor: '#1E3A8A',
