@@ -574,6 +574,9 @@ export const App: React.FC = () => {
           if (heartViewMode !== 'off') handleCloseHeartMode();
           else handleOpenHeartMode('cutaway');
         }}
+        activeOrganGuideId={organDeepId}
+        onOpenOrganDeep={handleOpenOrganDeep}
+        onCloseOrganDeep={handleCloseOrganDeep}
         showLabels={showLabels}
         onToggleLabels={() => setShowLabels((v) => !v)}
         onResetView={handleResetAll}

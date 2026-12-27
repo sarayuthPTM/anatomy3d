@@ -1966,9 +1966,7 @@ export function buildAnatomyScene(
       const shouldSlice = mode === 'slice' && guide.supportsSlice && !isHi && !isGuideItem;
       let opacity = 1.0;
       if (hasHi && !isHi) {
-        opacity = isGuideItem ? 0.42 : 0.20;
-      } else if (mode === 'slice' && guide.id === 'brain' && !isGuideItem && !isHi) {
-        opacity = 0.88;
+        opacity = isGuideItem ? 0.42 : 0.18;
       }
 
       const mat = new THREE.MeshStandardMaterial({

@@ -17,9 +17,13 @@ import {
   Settings,
   HeartPulse,
   Tag,
+  Brain,
+  Wind,
+  Utensils,
 } from 'lucide-react';
 import { CameraPreset } from '../types/anatomy';
 import { cameraPresets } from '../data/anatomyData';
+import { DeepGuideId } from '../data/organDeepGuides';
 
 interface TeacherToolbarProps {
   onSelectPreset: (preset: CameraPreset) => void;
@@ -38,6 +42,9 @@ interface TeacherToolbarProps {
   onOpenAdmin: () => void;
   isHeartMode: boolean;
   onToggleHeartMode: () => void;
+  activeOrganGuideId?: DeepGuideId;
+  onOpenOrganDeep?: (guideId: Exclude<DeepGuideId, 'off'>) => void;
+  onCloseOrganDeep?: () => void;
   showLabels?: boolean;
   onToggleLabels?: () => void;
   onResetView: () => void;
@@ -60,12 +67,16 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
   onOpenAdmin,
   isHeartMode,
   onToggleHeartMode,
+  activeOrganGuideId = 'off',
+  onOpenOrganDeep,
+  onCloseOrganDeep,
   showLabels = false,
   onToggleLabels,
   onResetView,
 }) => {
   const [showPresetsMenu, setShowPresetsMenu] = useState(false);
   const [showExplodeSlider, setShowExplodeSlider] = useState(false);
+  const [showDissectMenu, setShowDissectMenu] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const toggleFullscreen = () => {
@@ -97,6 +108,87 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
 
   return (
     <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-5 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2 w-[calc(100vw-1rem)] sm:w-auto max-w-[96vw]">
+      {/* Floating Deep Dissection Quick Picker (1-click Heart / Brain / Lungs / Digestive!) */}
+      {showDissectMenu && (
+        <div className="glass-panel p-2.5 rounded-2xl shadow-2xl border border-purple-400/40 text-white grid grid-cols-2 sm:grid-cols-4 gap-2 animate-in fade-in zoom-in-95 duration-150 mb-1 max-w-[94vw]">
+          <button
+            onClick={() => {
+              setShowDissectMenu(false);
+              if (!isHeartMode) onToggleHeartMode();
+            }}
+            className={`px-3 py-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+              isHeartMode
+                ? 'bg-rose-600/30 border-rose-400 text-white'
+                : 'bg-slate-900/90 hover:bg-rose-950/70 border-slate-700 text-slate-200'
+            }`}
+          >
+            <HeartPulse className="w-4 h-4 text-rose-400 flex-shrink-0" />
+            <div>
+              <span className="text-xs font-bold block leading-tight">ผ่าหัวใจ 3D</span>
+              <span className="text-[10px] text-slate-400 block">4 ห้อง • 4 ลิ้น • เลือด</span>
+            </div>
+          </button>
+
+          {onOpenOrganDeep && (
+            <>
+              <button
+                onClick={() => {
+                  setShowDissectMenu(false);
+                  onOpenOrganDeep('brain');
+                }}
+                className={`px-3 py-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                  activeOrganGuideId === 'brain'
+                    ? 'bg-purple-600/30 border-purple-400 text-white'
+                    : 'bg-slate-900/90 hover:bg-purple-950/70 border-slate-700 text-slate-200'
+                }`}
+              >
+                <Brain className="w-4 h-4 text-purple-400 flex-shrink-0" />
+                <div>
+                  <span className="text-xs font-bold block leading-tight">ผ่าสมอง 3D</span>
+                  <span className="text-[10px] text-slate-400 block">ผ่าซีก • โพรง • ก้าน</span>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowDissectMenu(false);
+                  onOpenOrganDeep('respiratory');
+                }}
+                className={`px-3 py-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                  activeOrganGuideId === 'respiratory'
+                    ? 'bg-cyan-600/30 border-cyan-400 text-white'
+                    : 'bg-slate-900/90 hover:bg-cyan-950/70 border-slate-700 text-slate-200'
+                }`}
+              >
+                <Wind className="w-4 h-4 text-cyan-400 flex-shrink-0" />
+                <div>
+                  <span className="text-xs font-bold block leading-tight">ปอด &amp; ทางเดินหายใจ</span>
+                  <span className="text-[10px] text-slate-400 block">หลอดลม • 3/2 กลีบ</span>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowDissectMenu(false);
+                  onOpenOrganDeep('digestive');
+                }}
+                className={`px-3 py-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                  activeOrganGuideId === 'digestive'
+                    ? 'bg-amber-600/30 border-amber-400 text-white'
+                    : 'bg-slate-900/90 hover:bg-amber-950/70 border-slate-700 text-slate-200'
+                }`}
+              >
+                <Utensils className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                <div>
+                  <span className="text-xs font-bold block leading-tight">ทางเดินอาหาร</span>
+                  <span className="text-[10px] text-slate-400 block">กระเพาะ • ตับ • ไส้ติ่ง</span>
+                </div>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Floating Exploded View Slider Popup */}
       {showExplodeSlider && (
         <div className="glass-panel px-4 py-2.5 rounded-2xl shadow-2xl border border-sky-500/40 text-white flex items-center gap-3 animate-in fade-in zoom-in-95 duration-150">
@@ -284,7 +376,10 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
 
         {/* Deep Heart Explorer Trigger */}
         <button
-          onClick={onToggleHeartMode}
+          onClick={() => {
+            setShowDissectMenu(false);
+            onToggleHeartMode();
+          }}
           className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
             isHeartMode
               ? 'bg-rose-600 text-white border-rose-300 shadow-lg shadow-rose-500/30'
@@ -295,6 +390,30 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
           <HeartPulse className={`w-4 h-4 flex-shrink-0 ${isHeartMode ? 'animate-pulse text-white' : 'text-rose-400'}`} />
           <span className="hidden sm:inline">เจาะลึกหัวใจ</span>
         </button>
+
+        {/* 1-Click Deep Dissection Menu (Brain, Lungs/Respiratory, Digestive) */}
+        {onOpenOrganDeep && (
+          <button
+            onClick={() => {
+              if (activeOrganGuideId !== 'off' && !showDissectMenu && onCloseOrganDeep) {
+                onCloseOrganDeep();
+              } else {
+                setShowDissectMenu((v) => !v);
+                setShowPresetsMenu(false);
+                setShowExplodeSlider(false);
+              }
+            }}
+            className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+              activeOrganGuideId !== 'off' || showDissectMenu
+                ? 'bg-purple-600 text-white border-purple-300 shadow-lg shadow-purple-500/30'
+                : 'bg-purple-950/70 hover:bg-purple-900/80 border-purple-500/40 text-purple-200'
+            }`}
+            title="เปิดเมนูผ่าเจาะลึก 3D: หัวใจ, สมอง, ปอด, ทางเดินอาหาร"
+          >
+            <Brain className="w-4 h-4 flex-shrink-0" />
+            <span className="hidden sm:inline">ผ่าอวัยวะ</span>
+          </button>
+        )}
 
         {/* Quiz Button */}
         <button

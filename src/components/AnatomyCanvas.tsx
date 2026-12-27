@@ -316,11 +316,19 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
             const shiftX = !isMobile ? dist * 0.12 : 0;
             const shiftY = isMobile ? -(dist * 0.05) : 0;
             targetLookAt.current = new THREE.Vector3(hit.target[0] + shiftX, hit.target[1] + shiftY, hit.target[2]);
-            targetCamPos.current = new THREE.Vector3(
-              hit.target[0] + shiftX + (activeGuide.id === 'brain' ? dist * 0.45 : 0.14),
-              hit.target[1] + shiftY + 0.08,
-              hit.target[2] + dist
-            );
+            // Brain sagittal cut clips x < cutX, exposing the medial face toward -X!
+            targetCamPos.current =
+              activeGuide.id === 'brain'
+                ? new THREE.Vector3(
+                    hit.target[0] - dist * 0.78,
+                    hit.target[1] + dist * 0.12 + shiftY,
+                    hit.target[2] + dist * 0.34
+                  )
+                : new THREE.Vector3(
+                    hit.target[0] + shiftX + 0.14,
+                    hit.target[1] + shiftY + 0.08,
+                    hit.target[2] + dist
+                  );
           }
           return;
         }
@@ -563,11 +571,19 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
           const shiftX = !isMobile ? dist * 0.12 : 0;
           const shiftY = isMobile ? -(dist * 0.05) : 0;
           targetLookAt.current = new THREE.Vector3(hit.target[0] + shiftX, hit.target[1] + shiftY, hit.target[2]);
-          targetCamPos.current = new THREE.Vector3(
-            hit.target[0] + shiftX + (organDeepGuide.id === 'brain' ? dist * 0.45 : 0.14),
-            hit.target[1] + shiftY + 0.08,
-            hit.target[2] + dist
-          );
+          // Brain sagittal cut clips x < cutX, exposing the medial face toward -X!
+          targetCamPos.current =
+            organDeepGuide.id === 'brain'
+              ? new THREE.Vector3(
+                  hit.target[0] - dist * 0.78,
+                  hit.target[1] + dist * 0.12 + shiftY,
+                  hit.target[2] + dist * 0.34
+                )
+              : new THREE.Vector3(
+                  hit.target[0] + shiftX + 0.14,
+                  hit.target[1] + shiftY + 0.08,
+                  hit.target[2] + dist
+                );
         }
       }
     } else if (prevId) {
