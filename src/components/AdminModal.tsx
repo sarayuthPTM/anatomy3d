@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   X,
   Lock,
@@ -146,12 +146,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [analyticsBundle, setAnalyticsBundle] = useState<UsageAnalyticsBundle | null>(null);
   const [isAnalyticsLoading, setIsAnalyticsLoading] = useState(false);
 
-  useEffect(() => {
-    if (initialSiteSettings) {
-      setSiteForm(initialSiteSettings);
-    }
-  }, [initialSiteSettings]);
-
   const showToast = (type: 'ok' | 'err', text: string) => {
     setToast({ type, text });
     window.setTimeout(() => setToast(null), 3500);
@@ -171,6 +165,30 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       passRate: Math.round((passed / scores.length) * 100),
     };
   }, [scores]);
+
+  const itemAnalysis = useMemo(() => {
+    const stats = new Map<string, { total: number; correct: number }>();
+    for (const s of scores) {
+      if (!Array.isArray(s.answers)) continue;
+      for (const a of s.answers) {
+        if (!a?.questionId) continue;
+        const cur = stats.get(a.questionId) || { total: 0, correct: 0 };
+        cur.total += 1;
+        if (a.isCorrect) cur.correct += 1;
+        stats.set(a.questionId, cur);
+      }
+    }
+    const qMap = new Map(questions.map((q) => [q.id, q.questionTh]));
+    return Array.from(stats.entries())
+      .map(([id, st]) => ({
+        id,
+        label: qMap.get(id) || id,
+        total: st.total,
+        correct: st.correct,
+        pct: st.total > 0 ? Math.round((st.correct / st.total) * 100) : 0,
+      }))
+      .sort((a, b) => a.pct - b.pct);
+  }, [scores, questions]);
 
   const filteredQuestions = useMemo(() => {
     const q = qSearch.trim().toLowerCase();
@@ -1427,6 +1445,42 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         </tbody>
                       </table>
                     </div>
+
+                    {/* Item Analysis (Hardest -> Easiest questions) */}
+                    {itemAnalysis.length > 0 && (
+                      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-base font-bold text-slate-900">
+                            วิเคราะห์ข้อสอบรายข้อ (Item Analysis)
+                          </h3>
+                          <span className="text-xs text-slate-500">
+                            เรียงจากข้อที่นักเรียนตอบผิดบ่อยที่สุด
+                          </span>
+                        </div>
+                        <div className="space-y-2.5">
+                          {itemAnalysis.map((it) => {
+                            const barCol =
+                              it.pct < 50 ? '#e11d48' : it.pct < 75 ? '#d97706' : '#059669';
+                            return (
+                              <div key={it.id} className="space-y-1 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-semibold text-slate-800 truncate">{it.label}</span>
+                                  <span className="font-mono font-bold text-slate-700 whitespace-nowrap">
+                                    ถูก {it.correct}/{it.total} ({it.pct}%)
+                                  </span>
+                                </div>
+                                <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full transition-all"
+                                    style={{ width: `${Math.max(4, it.pct)}%`, backgroundColor: barCol }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 

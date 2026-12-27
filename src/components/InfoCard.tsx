@@ -12,14 +12,17 @@ import {
   HeartPulse,
   Pause,
   Play,
+  Layers,
 } from 'lucide-react';
 import { AnatomicalPart } from '../types/anatomy';
+import { DeepGuideId, getDeepGuideForPartId } from '../data/organDeepGuides';
 
 interface InfoCardProps {
   part: AnatomicalPart | null;
   onClose: () => void;
   onFocus: (part: AnatomicalPart) => void;
   onOpenHeartDeep?: () => void;
+  onOpenOrganDeep?: (guideId: Exclude<DeepGuideId, 'off'>) => void;
   isHeartBeating?: boolean;
   onToggleHeartBeat?: () => void;
 }
@@ -29,10 +32,12 @@ export const InfoCard: React.FC<InfoCardProps> = ({
   onClose,
   onFocus,
   onOpenHeartDeep,
+  onOpenOrganDeep,
   isHeartBeating = false,
   onToggleHeartBeat,
 }) => {
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [audioNotice, setAudioNotice] = useState('');
   const [activeTab, setActiveTab] = useState<'overview' | 'functions' | 'clinical'>('overview');
 
   useEffect(() => {
@@ -52,7 +57,8 @@ export const InfoCard: React.FC<InfoCardProps> = ({
 
   const playSpeech = (text: string, lang = 'th-TH') => {
     if (!('speechSynthesis' in window)) {
-      alert('เบราว์เซอร์ไม่รองรับระบบออกเสียง');
+      setAudioNotice('เบราว์เซอร์นี้ไม่รองรับระบบอ่านออกเสียงอัตโนมัติ');
+      globalThis.setTimeout(() => setAudioNotice(''), 4000);
       return;
     }
 
@@ -99,6 +105,30 @@ export const InfoCard: React.FC<InfoCardProps> = ({
                 {part.hierarchyPath.join(' › ')}
               </p>
             )}
+            {audioNotice && (
+              <p className="mt-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-semibold">
+                {audioNotice}
+              </p>
+            )}
+            {onOpenOrganDeep && (() => {
+              const gId = getDeepGuideForPartId(part.id);
+              if (!gId) return null;
+              const label =
+                gId === 'brain'
+                  ? 'ผ่าเจาะลึกโครงสร้างสมอง'
+                  : gId === 'respiratory'
+                  ? 'สำรวจหลอดลม & ปอด 3/2 กลีบ'
+                  : 'สำรวจเส้นทางเดินอาหาร 3D';
+              return (
+                <button
+                  onClick={() => onOpenOrganDeep(gId)}
+                  className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold shadow-md shadow-sky-500/25 cursor-pointer transition"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  {label}
+                </button>
+              );
+            })()}
             {part.id === 'heart' && (onOpenHeartDeep || onToggleHeartBeat) && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {onOpenHeartDeep && (

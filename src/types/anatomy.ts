@@ -118,6 +118,7 @@ export interface QuizScoreRecord {
   timeUsedSec: number;
   timerMode: QuizTimerMode | string;
   genderView: Gender | string;
+  answers?: QuizAnswerDetail[];
 }
 
 export interface QuizAnswerDetail {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import {
   Activity,
   Layers,
@@ -14,10 +14,7 @@ import { AnatomyCanvas } from './components/AnatomyCanvas';
 import { LayerControls } from './components/LayerControls';
 import { InfoCard } from './components/InfoCard';
 import { TeacherToolbar } from './components/TeacherToolbar';
-import { QuizModal } from './components/QuizModal';
-import { AdminModal } from './components/AdminModal';
 import { SearchBar } from './components/SearchBar';
-import { HeartDeepPanel } from './components/HeartDeepPanel';
 import {
   HEART_FLOW_STEPS,
   HeartColorTheme,
@@ -25,6 +22,25 @@ import {
   HeartStructureItem,
   HeartViewMode,
 } from './data/heartGuideData';
+import {
+  DeepGuideId,
+  ORGAN_DEEP_GUIDES,
+  OrganGuideItem,
+} from './data/organDeepGuides';
+
+// Code-split heavy modals & dissection panels so initial 3D viewport loads faster on 4G/mobile!
+const QuizModal = lazy(() =>
+  import('./components/QuizModal').then((m) => ({ default: m.QuizModal }))
+);
+const AdminModal = lazy(() =>
+  import('./components/AdminModal').then((m) => ({ default: m.AdminModal }))
+);
+const HeartDeepPanel = lazy(() =>
+  import('./components/HeartDeepPanel').then((m) => ({ default: m.HeartDeepPanel }))
+);
+const OrganDeepPanel = lazy(() =>
+  import('./components/OrganDeepPanel').then((m) => ({ default: m.OrganDeepPanel }))
+);
 import { initialSystemLayers, cameraPresets, anatomicalParts } from './data/anatomyData';
 import { AnatomicalPart, CameraPreset, Gender, SiteSettings, SystemLayerMap, UsageSummary } from './types/anatomy';
 import {
@@ -93,6 +109,19 @@ export const App: React.FC = () => {
     manualHeartBeatOverride !== null
       ? manualHeartBeatOverride
       : selectedPart?.id !== 'heart' && heartViewMode === 'off';
+
+  // Brain / Lungs / Digestive Deep Explorers
+  const [organDeepId, setOrganDeepId] = useState<DeepGuideId>('off');
+  const [organDeepMode, setOrganDeepMode] = useState<'full' | 'slice'>('full');
+  const [organDeepItemId, setOrganDeepItemId] = useState<string | null>(null);
+  const [organDeepStepIndex, setOrganDeepStepIndex] = useState<number | null>(null);
+  const [organDeepHighlightNodes, setOrganDeepHighlightNodes] = useState<Array<{ meshFile: string; node: string }>>([]);
+  const [organSliceAxis, setOrganSliceAxis] = useState<HeartSliceAxis>('sagittal');
+  const [organSliceProgress, setOrganSliceProgress] = useState<number>(0.45);
+  const activeOrganGuide = organDeepId !== 'off' ? ORGAN_DEEP_GUIDES[organDeepId] : null;
+
+  // 3D Floating Anatomical Labels Toggle
+  const [showLabels, setShowLabels] = useState(false);
 
   // Teacher tools
   const [isAnnotating, setIsAnnotating] = useState(false);
@@ -186,6 +215,10 @@ export const App: React.FC = () => {
   }, []);
 
   const handleOpenHeartMode = (mode: Exclude<HeartViewMode, 'off'> = 'cutaway') => {
+    setOrganDeepId('off');
+    setOrganDeepHighlightNodes([]);
+    setOrganDeepItemId(null);
+    setOrganDeepStepIndex(null);
     setSelectedPart(null);
     setManualHeartBeatOverride(null);
     setIsXray(false);
@@ -197,6 +230,61 @@ export const App: React.FC = () => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setIsLayerPanelOpen(false);
     }
+  };
+
+  const handleOpenOrganDeep = (guideId: Exclude<DeepGuideId, 'off'>) => {
+    const g = ORGAN_DEEP_GUIDES[guideId];
+    setHeartViewMode('off');
+    setHeartHighlightNodes([]);
+    setActiveHeartFlowStep(null);
+    setSelectedPart(null);
+    setIsXray(false);
+    setExplodeProgress(0);
+    // Ensure required lazy systems (nervous for brain, muscular for diaphragm) are loaded & enabled
+    setSystemLayers((prev) => {
+      const next = { ...prev };
+      for (const s of g.visibleSystems) {
+        if (!next[s].visible) next[s] = { ...next[s], visible: true, opacity: 1.0 };
+      }
+      return next;
+    });
+    setOrganDeepId(guideId);
+    setOrganDeepMode(g.supportsSlice ? 'slice' : 'full');
+    setOrganSliceAxis(g.defaultSliceAxis);
+    setOrganSliceProgress(g.defaultSliceProgress);
+    setOrganDeepItemId(null);
+    setOrganDeepStepIndex(null);
+    setOrganDeepHighlightNodes([]);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setIsLayerPanelOpen(false);
+    }
+  };
+
+  const handleCloseOrganDeep = () => {
+    setOrganDeepId('off');
+    setOrganDeepHighlightNodes([]);
+    setOrganDeepItemId(null);
+    setOrganDeepStepIndex(null);
+  };
+
+  const handleSelectOrganGuideItem = (item: OrganGuideItem | null) => {
+    setOrganDeepStepIndex(null);
+    if (!item) {
+      setOrganDeepItemId(null);
+      setOrganDeepHighlightNodes([]);
+      return;
+    }
+    setOrganDeepItemId(item.id);
+    setOrganDeepHighlightNodes(item.nodes.map((node) => ({ meshFile: item.meshFile, node })));
+  };
+
+  const handleSelectOrganGuideStep = (stepIndex: number) => {
+    if (!activeOrganGuide) return;
+    const step = activeOrganGuide.tourSteps[stepIndex];
+    if (!step) return;
+    setOrganDeepItemId(null);
+    setOrganDeepStepIndex(stepIndex);
+    setOrganDeepHighlightNodes(step.highlightNodes);
   };
 
   const handleCloseHeartMode = () => {
@@ -234,6 +322,11 @@ export const App: React.FC = () => {
     setHeartViewMode('off');
     setHeartHighlightNodes([]);
     setActiveHeartFlowStep(null);
+    setOrganDeepId('off');
+    setOrganDeepHighlightNodes([]);
+    setOrganDeepItemId(null);
+    setOrganDeepStepIndex(null);
+    setShowLabels(false);
     setHeartColorTheme('realistic');
     setHeartSliceAxis('coronal');
     setHeartSliceProgress(0.44);
@@ -280,6 +373,7 @@ export const App: React.FC = () => {
           <SearchBar
             onSelectPart={(p) => {
               if (heartViewMode !== 'off') handleCloseHeartMode();
+              if (organDeepId !== 'off') handleCloseOrganDeep();
               if (p) void trackFeatureEvent('search');
               handleSelectPart(p);
             }}
@@ -357,11 +451,19 @@ export const App: React.FC = () => {
           heartSliceAxis={heartSliceAxis}
           heartSliceProgress={heartSliceProgress}
           heartSliceVessels={heartSliceVessels}
+          organDeepGuide={activeOrganGuide}
+          organDeepMode={organDeepMode}
+          organDeepHighlightNodes={organDeepHighlightNodes}
+          organSliceAxis={organSliceAxis}
+          organSliceProgress={organSliceProgress}
+          showLabels={showLabels}
+          siteTitle={siteSettings.siteTitle}
+          schoolName={siteSettings.schoolName}
         />
       </main>
 
-      {/* Left Layer Controls (hidden when dissecting the heart so focus stays 100% clean) */}
-      {heartViewMode === 'off' && (
+      {/* Left Layer Controls (hidden when dissecting an organ so focus stays 100% clean) */}
+      {heartViewMode === 'off' && !activeOrganGuide && (
         <LayerControls
           gender={gender}
           onChangeGender={handleChangeGender}
@@ -376,7 +478,7 @@ export const App: React.FC = () => {
       )}
 
       {/* Right Info Card Panel */}
-      {heartViewMode === 'off' && (
+      {heartViewMode === 'off' && !activeOrganGuide && (
         <InfoCard
           part={selectedPart}
           onClose={() => {
@@ -385,35 +487,58 @@ export const App: React.FC = () => {
           }}
           onFocus={handleFocusPart}
           onOpenHeartDeep={() => handleOpenHeartMode('cutaway')}
+          onOpenOrganDeep={handleOpenOrganDeep}
           isHeartBeating={isHeartBeating}
           onToggleHeartBeat={() => setManualHeartBeatOverride(!isHeartBeating)}
         />
       )}
 
-      {/* Heart Deep Dissection Panel */}
+      {/* Heart Deep Dissection Panel (lazy-loaded) */}
       {heartViewMode !== 'off' && (
-        <HeartDeepPanel
-          mode={heartViewMode}
-          onChangeMode={(m) => {
-            setHeartViewMode(m);
-            setActiveHeartFlowStep(null);
-          }}
-          highlightedNodes={heartHighlightNodes}
-          onHighlightStructure={handleSelectHeartStructure}
-          onSelectFlowStep={handleSelectHeartFlowStep}
-          activeFlowStep={activeHeartFlowStep}
-          isHeartBeating={isHeartBeating}
-          onToggleHeartBeat={() => setManualHeartBeatOverride(!isHeartBeating)}
-          colorTheme={heartColorTheme}
-          onChangeColorTheme={setHeartColorTheme}
-          sliceAxis={heartSliceAxis}
-          onChangeSliceAxis={setHeartSliceAxis}
-          sliceProgress={heartSliceProgress}
-          onChangeSliceProgress={setHeartSliceProgress}
-          sliceVessels={heartSliceVessels}
-          onToggleSliceVessels={() => setHeartSliceVessels((v) => !v)}
-          onClose={handleCloseHeartMode}
-        />
+        <Suspense fallback={null}>
+          <HeartDeepPanel
+            mode={heartViewMode}
+            onChangeMode={(m) => {
+              setHeartViewMode(m);
+              setActiveHeartFlowStep(null);
+            }}
+            highlightedNodes={heartHighlightNodes}
+            onHighlightStructure={handleSelectHeartStructure}
+            onSelectFlowStep={handleSelectHeartFlowStep}
+            activeFlowStep={activeHeartFlowStep}
+            isHeartBeating={isHeartBeating}
+            onToggleHeartBeat={() => setManualHeartBeatOverride(!isHeartBeating)}
+            colorTheme={heartColorTheme}
+            onChangeColorTheme={setHeartColorTheme}
+            sliceAxis={heartSliceAxis}
+            onChangeSliceAxis={setHeartSliceAxis}
+            sliceProgress={heartSliceProgress}
+            onChangeSliceProgress={setHeartSliceProgress}
+            sliceVessels={heartSliceVessels}
+            onToggleSliceVessels={() => setHeartSliceVessels((v) => !v)}
+            onClose={handleCloseHeartMode}
+          />
+        </Suspense>
+      )}
+
+      {/* Brain / Respiratory / Digestive Deep Explorer Panel (lazy-loaded) */}
+      {activeOrganGuide && (
+        <Suspense fallback={null}>
+          <OrganDeepPanel
+            guide={activeOrganGuide}
+            mode={organDeepMode}
+            onChangeMode={(m) => setOrganDeepMode(m)}
+            sliceAxis={organSliceAxis}
+            onChangeSliceAxis={setOrganSliceAxis}
+            sliceProgress={organSliceProgress}
+            onChangeSliceProgress={setOrganSliceProgress}
+            activeStepIndex={organDeepStepIndex}
+            onSelectStep={handleSelectOrganGuideStep}
+            selectedItemId={organDeepItemId}
+            onSelectItem={handleSelectOrganGuideItem}
+            onClose={handleCloseOrganDeep}
+          />
+        </Suspense>
       )}
 
       {/* Bottom Teacher Toolbar */}
@@ -449,17 +574,25 @@ export const App: React.FC = () => {
           if (heartViewMode !== 'off') handleCloseHeartMode();
           else handleOpenHeartMode('cutaway');
         }}
+        showLabels={showLabels}
+        onToggleLabels={() => setShowLabels((v) => !v)}
         onResetView={handleResetAll}
       />
 
-      {/* Interactive Timed Quiz Modal */}
-      <QuizModal
-        isOpen={isQuizOpen}
-        onClose={() => setIsQuizOpen(false)}
-        onInspectOrgan={handleFocusPart}
-        onOpenAdmin={() => setIsAdminOpen(true)}
-        currentGender={gender}
-      />
+      {/* Interactive Timed Quiz Modal (lazy-loaded) */}
+      {isQuizOpen && (
+        <Suspense fallback={null}>
+          <QuizModal
+            isOpen={isQuizOpen}
+            onClose={() => setIsQuizOpen(false)}
+            onInspectOrgan={handleFocusPart}
+            onOpenAdmin={() => setIsAdminOpen(true)}
+            currentGender={gender}
+            siteTitle={siteSettings.siteTitle}
+            schoolName={siteSettings.schoolName}
+          />
+        </Suspense>
+      )}
 
       {/* Optional live announcement banner managed from Admin Sidebar */}
       {siteSettings.showAnnouncement && siteSettings.announcementText && !isAdminOpen && (
@@ -481,13 +614,17 @@ export const App: React.FC = () => {
         </button>
       )}
 
-      {/* Teacher Admin Backend (Full-Screen Light Sidebar Dashboard) */}
-      <AdminModal
-        isOpen={isAdminOpen}
-        onClose={() => setIsAdminOpen(false)}
-        siteSettings={siteSettings}
-        onSiteSettingsChange={setSiteSettings}
-      />
+      {/* Teacher Admin Backend (Full-Screen Light Sidebar Dashboard, lazy-loaded) */}
+      {isAdminOpen && (
+        <Suspense fallback={null}>
+          <AdminModal
+            isOpen={isAdminOpen}
+            onClose={() => setIsAdminOpen(false)}
+            siteSettings={siteSettings}
+            onSiteSettingsChange={setSiteSettings}
+          />
+        </Suspense>
+      )}
 
       {/* Help / Guide Modal */}
       {isHelpOpen && (
@@ -563,6 +700,14 @@ export const App: React.FC = () => {
                     <strong className="text-amber-300 text-xs font-bold block">นางสาวเจตินาร์ นายนุ้ย</strong>
                   </div>
                 </div>
+                {(siteSettings.schoolName || siteSettings.teacherName || siteSettings.contactText || siteSettings.footerText) && (
+                  <div className="pt-2 border-t border-white/10 text-[10.5px] text-slate-300 space-y-0.5 leading-relaxed">
+                    {siteSettings.schoolName && <p>หน่วยงาน/โรงเรียน: <strong className="text-white">{siteSettings.schoolName}</strong></p>}
+                    {siteSettings.teacherName && <p>ผู้สอน: <strong className="text-white">{siteSettings.teacherName}</strong></p>}
+                    {siteSettings.contactText && <p>ติดต่อ/หมายเหตุ: {siteSettings.contactText}</p>}
+                    {siteSettings.footerText && <p className="text-slate-400 pt-0.5">{siteSettings.footerText}</p>}
+                  </div>
+                )}
               </div>
 
               {/* Subtle live usage summary badge */}

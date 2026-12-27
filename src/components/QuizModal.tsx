@@ -16,6 +16,7 @@ import {
   HardDrive,
   Lock,
   Settings,
+  Printer,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import {
@@ -39,6 +40,8 @@ interface QuizModalProps {
   onInspectOrgan: (part: AnatomicalPart) => void;
   onOpenAdmin: () => void;
   currentGender: Gender;
+  siteTitle?: string;
+  schoolName?: string;
 }
 
 interface ShuffledOption {
@@ -73,6 +76,8 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   onInspectOrgan,
   onOpenAdmin,
   currentGender,
+  siteTitle = '3D Anatomy Studio',
+  schoolName = '',
 }) => {
   const [phase, setPhase] = useState<'loading' | 'intro' | 'playing' | 'finished'>('loading');
   const [source, setSource] = useState<'firebase' | 'sheets' | 'local'>('local');
@@ -340,6 +345,57 @@ export const QuizModal: React.FC<QuizModalProps> = ({
   const percentage =
     activeQuestions.length > 0 ? Math.round((score / activeQuestions.length) * 100) : 0;
   const passed = percentage >= settings.passPercentage;
+
+  const handlePrintCertificate = () => {
+    const win = window.open('', '_blank', 'width=900,height=660');
+    if (!win) {
+      window.print();
+      return;
+    }
+    const safe = (v: string) =>
+      String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
+    const dateStr = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+    const displayName = safe(studentName || 'ผู้เรียนระบบกายวิภาคศาสตร์ 3D');
+    const meta = [studentClass && `ชั้น ${safe(studentClass)}`, studentNo && `เลขที่ ${safe(studentNo)}`].filter(Boolean).join(' • ');
+    const badgeText = passed ? 'ผ่านเกณฑ์การทดสอบ' : 'สรุปผลการเข้าร่วมทดสอบ';
+    const badgeColor = passed ? '#047857' : '#b45309';
+
+    win.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8" />
+<title>เกียรติบัตร - ${safe(siteTitle)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  body { margin:0; padding:24px; background:#f1f5f9; font-family:'Sarabun',sans-serif; color:#0f172a; }
+  .cert { max-width:780px; margin:0 auto; background:#fff; border:10px double #1E3A8A; border-radius:16px; padding:40px 44px; text-align:center; box-shadow:0 12px 40px rgba(15,23,42,.12); }
+  .badge { display:inline-block; padding:6px 18px; border-radius:999px; font-weight:700; font-size:14px; color:#fff; background:${badgeColor}; margin-bottom:16px; }
+  h1 { margin:0; font-size:32px; color:#1E3A8A; font-weight:800; }
+  .sub { margin:6px 0 22px; color:#475569; font-size:15px; }
+  .name { font-size:30px; font-weight:800; color:#0f172a; border-bottom:2px solid #FBBF24; display:inline-block; padding:4px 28px; margin:8px 0; }
+  .meta { color:#64748b; font-size:14px; margin-bottom:18px; }
+  .score { font-size:22px; font-weight:800; color:#1E3A8A; background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:12px 24px; display:inline-block; margin:8px 0 22px; }
+  .footer { margin-top:26px; padding-top:16px; border-top:1px solid #e2e8f0; font-size:12px; color:#475569; line-height:1.7; }
+  .btns { text-align:center; margin-top:18px; }
+  button { padding:10px 24px; border:none; border-radius:10px; background:#1E3A8A; color:#fff; font-weight:700; font-size:14px; cursor:pointer; }
+  @media print { body { background:#fff; padding:0; } .btns { display:none; } .cert { box-shadow:none; } }
+</style></head><body>
+<div class="cert">
+  <div class="badge">${badgeText}</div>
+  <h1>ใบรับรองผลการทดสอบ</h1>
+  <div class="sub">${safe(siteTitle)}${schoolName ? ` • ${safe(schoolName)}` : ''}</div>
+  <div>ขอมอบให้แก่</div>
+  <div class="name">${displayName}</div>
+  ${meta ? `<div class="meta">${meta}</div>` : '<div class="meta">&nbsp;</div>'}
+  <div class="sub" style="margin-bottom:8px;">ผ่านการทำแบบทดสอบเรื่อง <strong>${safe(settings.quizTitle)}</strong></div>
+  <div class="score">ได้คะแนน ${score} / ${activeQuestions.length} (${percentage}%) • ใช้เวลา ${formatSeconds(totalTimeUsedSec)}</div>
+  <div style="font-size:14px;color:#334155;">วันที่ทดสอบ: ${safe(dateStr)}</div>
+  <div class="footer">
+    พัฒนาเว็บไซต์โดย <strong>ว่าที่ ร.ต.ศรายุทธ พงค์ทองเมือง</strong> (ใช้ Antigravity ในการเขียนโค้ด)<br/>
+    ตรวจสอบความถูกต้องของเนื้อหากายวิภาคของร่างกายทั้งหมดโดย <strong>นางสาวเจตินาร์ นายนุ้ย</strong>
+  </div>
+</div>
+<div class="btns"><button onclick="window.print()">🖨️ พิมพ์ / บันทึกเป็น PDF</button></div>
+</body></html>`);
+    win.document.close();
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md">
@@ -609,7 +665,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                     }
                   }
 
-                  return (
+              return (
                     <button
                       key={opt.key}
                       onClick={() => handleSelectOption(opt.key)}
@@ -753,7 +809,7 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 {activeQuestions.map((item, idx) => {
                   const ans = answers[idx];
                   const ok = ans?.isCorrect;
-                  return (
+              return (
                     <div
                       key={item.data.id}
                       className="flex items-center justify-between gap-2 text-xs p-2 rounded-xl bg-slate-900/90 border border-slate-800"
@@ -779,7 +835,14 @@ export const QuizModal: React.FC<QuizModalProps> = ({
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <button
+                  onClick={handlePrintCertificate}
+                  className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-amber-500/25 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  พิมพ์ใบรับรองผล / PDF
+                </button>
                 <button
                   onClick={() => setPhase('intro')}
                   className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-2 border border-slate-700 cursor-pointer"

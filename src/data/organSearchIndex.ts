@@ -151,30 +151,44 @@ function guessSystemAndPartId(
 ): { system: BodySystem; partId: string; gender?: Gender } {
   const label = `${nameEn} ${node} ${path.join(' ')}`.toLowerCase();
 
-  if (mf === 'reproductive_female.glb') return { system: 'internal', partId: 'uterus', gender: 'female' };
+  if (mf === 'reproductive_female.glb') {
+    if (/\bovary\b/i.test(label) && !/ligament|mesovarium|suspensory/i.test(label)) {
+      return { system: 'internal', partId: 'ovaries', gender: 'female' };
+    }
+    return { system: 'internal', partId: 'uterus', gender: 'female' };
+  }
   if (mf === 'integumentary_female.glb') return { system: 'internal', partId: 'mammary', gender: 'female' };
   if (mf === 'skeletal_female.glb') return { system: 'skeletal', partId: 'pelvis', gender: 'female' };
   if (mf === 'cardiovascular_female.glb') {
     return { system: 'circulatory', partId: /\b(vein|vena)\b/i.test(label) ? 'vena-cava' : 'aorta', gender: 'female' };
   }
-  if (mf === 'reproductive_male.glb') return { system: 'internal', partId: 'prostate', gender: 'male' };
+  if (mf === 'reproductive_male.glb') {
+    if (/\btestis\b/i.test(label)) return { system: 'internal', partId: 'testes', gender: 'male' };
+    return { system: 'internal', partId: 'prostate', gender: 'male' };
+  }
 
   if (mf === 'skeletal_male.glb') {
     if (/\bpatella\b/i.test(label)) return { system: 'skeletal', partId: 'patella' };
+    if (/\bclavicle\b/i.test(label)) return { system: 'skeletal', partId: 'clavicle' };
+    if (/\bscapula\b/i.test(label)) return { system: 'skeletal', partId: 'scapula' };
+    if (/\bhumerus\b/i.test(label)) return { system: 'skeletal', partId: 'humerus' };
+    if (/\b(radius|ulna)\b/i.test(label)) return { system: 'skeletal', partId: 'radius-ulna' };
+    if (/\btibia\b/i.test(label)) return { system: 'skeletal', partId: 'tibia' };
     if (/\b(hip bone|sacrum|coccyx)\b/i.test(label)) return { system: 'skeletal', partId: 'pelvis', gender: 'male' };
     if (/\b(cranium|skull|frontal|parietal|occipital|temporal|sphenoid|ethmoid|mandible|maxilla|zygomatic|nasal|lacrimal|palatine|vomer|hyoid|malleus|incus|stapes|tooth|incisor|canine|premolar|molar)\b/i.test(label)) {
       return { system: 'skeletal', partId: 'cranium' };
     }
     if (/\b(rib|sternum|manubrium|xiphoid|costal cartilage)\b/i.test(label)) return { system: 'skeletal', partId: 'ribcage' };
     if (/\b(vertebra|atlas|axis|intervertebral disc)\b/i.test(label)) return { system: 'skeletal', partId: 'spine' };
-    if (/\b(clavicle|scapula|humerus|radius|ulna|carpal|metacarpal|scaphoid|lunate|triquetrum|pisiform|trapezium|trapezoid|capitate|hamate|upper limb|hand)\b/i.test(label)) {
+    if (/\b(carpal|metacarpal|scaphoid|lunate|triquetrum|pisiform|trapezium|trapezoid|capitate|hamate|upper limb|hand)\b/i.test(label)) {
       return { system: 'skeletal', partId: 'arms' };
     }
     return { system: 'skeletal', partId: 'femur' };
   }
   if (mf === 'muscular_male.glb') {
+    if (/\bdiaphragm\b/i.test(label)) return { system: 'muscular', partId: 'diaphragm' };
     if (/\b(pectoralis|serratus|intercostal|subclavius|transversus thoracis)\b/i.test(label)) return { system: 'muscular', partId: 'pectoralis' };
-    if (/\b(abdominis|oblique|pyramidalis|quadratus lumborum|iliopsoas|psoas|iliacus|diaphragm)\b/i.test(label)) return { system: 'muscular', partId: 'abdominals' };
+    if (/\b(abdominis|oblique|pyramidalis|quadratus lumborum|iliopsoas|psoas|iliacus)\b/i.test(label)) return { system: 'muscular', partId: 'abdominals' };
     if (/\b(deltoid|biceps brachii|triceps brachii|brachialis|brachioradialis|coracobrachialis|supraspinatus|infraspinatus|teres|subscapularis|pronator|supinator|flexor carpi|extensor carpi|flexor digitorum|extensor digitorum|palmaris|thenar|hypothenar|lumbrical|interossei|upper limb|arm|forearm|hand)\b/i.test(label)) {
       return { system: 'muscular', partId: 'biceps' };
     }
@@ -182,8 +196,9 @@ function guessSystemAndPartId(
   }
   if (mf === 'digestive_male.glb') {
     if (/\bvermiform appendix\b|\bappendix\b/i.test(label)) return { system: 'internal', partId: 'appendix' };
+    if (/\b(oesophagus|esophagus)\b/i.test(label)) return { system: 'internal', partId: 'esophagus' };
     if (/\b(liver|gallbladder|bile duct|cystic|hepatic)\b/i.test(label)) return { system: 'internal', partId: 'liver' };
-    if (/\b(stomach|oesophagus|esophagus)\b/i.test(label)) return { system: 'internal', partId: 'stomach' };
+    if (/\bstomach\b/i.test(label)) return { system: 'internal', partId: 'stomach' };
     if (/\b(pancreas|pancreatic)\b/i.test(label)) return { system: 'internal', partId: 'pancreas' };
     if (/\b(duodenum|jejunum|ileum|colon|caecum|rectum|taenia)\b/i.test(label)) return { system: 'internal', partId: 'intestines' };
     return { system: 'internal', partId: 'trachea' };
@@ -197,6 +212,7 @@ function guessSystemAndPartId(
     return { system: 'internal', partId: 'kidneys' };
   }
   if (mf === 'endocrine_male.glb') {
+    if (/\bthyroid gland\b/i.test(label)) return { system: 'internal', partId: 'thyroid' };
     if (/\b(suprarenal|adrenal)\b/i.test(label)) return { system: 'internal', partId: 'kidneys' };
     if (/\b(hypophysis|pineal)\b/i.test(label)) return { system: 'nervous', partId: 'brain' };
     return { system: 'internal', partId: 'trachea' };
@@ -204,7 +220,11 @@ function guessSystemAndPartId(
   if (mf === 'lymphatic_male.glb') return { system: 'internal', partId: 'spleen' };
   if (mf === 'visceral_male.glb') return { system: 'internal', partId: 'trachea' };
   if (mf === 'cardiovascular_male.glb') {
-    if (path.includes('Heart') || /\b(atrium|ventricle|atrioventricular valve|semilunar|coronary leaflet|papillary muscle)\b/i.test(label)) {
+    if (
+      path.includes('Heart') ||
+      path.some((p) => p.toLowerCase().includes('cardiac vessels')) ||
+      /\b(atrium|ventricle|atrioventricular valve|semilunar|coronary leaflet|papillary muscle)\b/i.test(label)
+    ) {
       return { system: 'internal', partId: 'heart' };
     }
     return { system: 'circulatory', partId: /\b(vein|veins|vena|venae|sinus|jugular|cava|azygos|hemiazygos|saphenous|cephalic|basilic|portal)\b/i.test(label) ? 'vena-cava' : 'aorta' };

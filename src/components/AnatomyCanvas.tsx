@@ -7,7 +7,24 @@ import { createStudioPedestalTexture } from '../lib/anatomyMaterials';
 import { AnatomicalPart, CameraPreset, Gender, SystemLayerMap } from '../types/anatomy';
 import { anatomicalParts } from '../data/anatomyData';
 import { HeartColorTheme, HeartSliceAxis, HeartViewMode } from '../data/heartGuideData';
+import { OrganDeepGuide } from '../data/organDeepGuides';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+
+const FLOATING_PIN_IDS_COMMON = [
+  'brain',
+  'thyroid',
+  'clavicle',
+  'heart',
+  'lungs',
+  'liver',
+  'stomach',
+  'kidneys',
+  'intestines',
+  'appendix',
+  'pelvis',
+  'femur',
+  'patella',
+];
 
 interface AnatomyCanvasProps {
   gender: Gender;
@@ -29,6 +46,14 @@ interface AnatomyCanvasProps {
   heartSliceAxis: HeartSliceAxis;
   heartSliceProgress: number;
   heartSliceVessels: boolean;
+  organDeepGuide: OrganDeepGuide | null;
+  organDeepMode: 'full' | 'slice';
+  organDeepHighlightNodes: Array<{ meshFile: string; node: string }>;
+  organSliceAxis: HeartSliceAxis;
+  organSliceProgress: number;
+  showLabels?: boolean;
+  siteTitle?: string;
+  schoolName?: string;
   onCaptureSnapshotReady?: (dataUrl: string) => void;
 }
 
@@ -52,6 +77,14 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   heartSliceAxis,
   heartSliceProgress,
   heartSliceVessels,
+  organDeepGuide,
+  organDeepMode,
+  organDeepHighlightNodes,
+  organSliceAxis,
+  organSliceProgress,
+  showLabels = false,
+  siteTitle = '3D Anatomy Studio',
+  schoolName = '',
   onCaptureSnapshotReady,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -86,10 +119,39 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
   const pendingPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const isZoomingUntilRef = useRef<number>(0);
   const selectedPartRef = useRef<AnatomicalPart | null>(selectedPart);
+  const showLabelsRef = useRef<boolean>(showLabels);
+  const organDeepGuideRef = useRef<OrganDeepGuide | null>(organDeepGuide);
+  const organDeepModeRef = useRef<'full' | 'slice'>(organDeepMode);
+  const organDeepHighlightRef = useRef<Array<{ meshFile: string; node: string }>>(organDeepHighlightNodes);
+  const organSliceAxisRef = useRef<HeartSliceAxis>(organSliceAxis);
+  const organSliceProgressRef = useRef<number>(organSliceProgress);
+  const heartSliceAxisRef = useRef<HeartSliceAxis>(heartSliceAxis);
+  const heartSliceProgressRef = useRef<number>(heartSliceProgress);
+  const siteTitleRef = useRef<string>(siteTitle);
+  const schoolNameRef = useRef<string>(schoolName);
+  const pinElsRef = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   useEffect(() => {
     selectedPartRef.current = selectedPart;
   }, [selectedPart]);
+  useEffect(() => {
+    showLabelsRef.current = showLabels;
+  }, [showLabels]);
+  useEffect(() => {
+    organDeepGuideRef.current = organDeepGuide;
+    organDeepModeRef.current = organDeepMode;
+    organDeepHighlightRef.current = organDeepHighlightNodes;
+    organSliceAxisRef.current = organSliceAxis;
+    organSliceProgressRef.current = organSliceProgress;
+  }, [organDeepGuide, organDeepMode, organDeepHighlightNodes, organSliceAxis, organSliceProgress]);
+  useEffect(() => {
+    heartSliceAxisRef.current = heartSliceAxis;
+    heartSliceProgressRef.current = heartSliceProgress;
+  }, [heartSliceAxis, heartSliceProgress]);
+  useEffect(() => {
+    siteTitleRef.current = siteTitle;
+    schoolNameRef.current = schoolName;
+  }, [siteTitle, schoolName]);
 
   // Drawing state
   const isDrawing = useRef(false);
@@ -236,6 +298,32 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       onLoaded: (failedCount) => {
         setIsLoaded(true);
         if (failedCount === 0) setFailedFiles([]);
+        // If an Organ Deep Explorer (e.g. Brain / Respiratory with Diaphragm) is active when lazy GLBs finish, re-apply immediately!
+        const activeGuide = organDeepGuideRef.current;
+        if (activeGuide && modelSystemRef.current) {
+          modelSystemRef.current.setOrganDeepMode(
+            activeGuide,
+            organDeepModeRef.current,
+            organDeepHighlightRef.current,
+            organSliceAxisRef.current,
+            organSliceProgressRef.current
+          );
+          const hit = modelSystemRef.current.getOrganDeepFocusTarget(activeGuide, organDeepHighlightRef.current);
+          if (hit) {
+            const w = containerRef.current?.clientWidth || window.innerWidth || 1024;
+            const isMobile = w < 768;
+            const dist = hit.distance * (isMobile ? 1.25 : 1.0);
+            const shiftX = !isMobile ? dist * 0.12 : 0;
+            const shiftY = isMobile ? -(dist * 0.05) : 0;
+            targetLookAt.current = new THREE.Vector3(hit.target[0] + shiftX, hit.target[1] + shiftY, hit.target[2]);
+            targetCamPos.current = new THREE.Vector3(
+              hit.target[0] + shiftX + (activeGuide.id === 'brain' ? dist * 0.45 : 0.14),
+              hit.target[1] + shiftY + 0.08,
+              hit.target[2] + dist
+            );
+          }
+          return;
+        }
         // If user searched for a lazy-loaded structure (e.g. muscular/nervous/female), focus & highlight right after load completes!
         const sp = selectedPartRef.current;
         if (sp?.meshFile && sp?.nodeName && modelSystemRef.current) {
@@ -279,6 +367,39 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
       modelSystem.tick(elapsedTime);
       renderer.render(scene, camera);
+
+      // Update 3D floating anatomical label pins directly on DOM (zero React re-renders!)
+      if (
+        showLabelsRef.current &&
+        prevHeartModeRef.current === 'off' &&
+        !organDeepGuideRef.current &&
+        pinElsRef.current.size > 0
+      ) {
+        const w = container.clientWidth || 1;
+        const h = container.clientHeight || 1;
+        const tmpV = new THREE.Vector3();
+        pinElsRef.current.forEach((el, partId) => {
+          const wp = modelSystem.getProjectedPinWorldPos(partId, genderRef.current);
+          if (!wp) {
+            el.style.opacity = '0';
+            el.style.pointerEvents = 'none';
+            return;
+          }
+          tmpV.copy(wp).project(camera);
+          const behind = tmpV.z > 1 || tmpV.z < -1;
+          const sx = (tmpV.x * 0.5 + 0.5) * w;
+          const sy = (-tmpV.y * 0.5 + 0.5) * h;
+          const inView = !behind && sx > 30 && sx < w - 30 && sy > 76 && sy < h - 88;
+          if (!inView) {
+            el.style.opacity = '0';
+            el.style.pointerEvents = 'none';
+          } else {
+            el.style.opacity = '1';
+            el.style.pointerEvents = 'auto';
+            el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          }
+        });
+      }
     };
 
     animate();
@@ -352,8 +473,8 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       heartViewMode,
       heartHighlightNodes,
       heartColorTheme,
-      heartSliceAxis,
-      heartSliceProgress,
+      heartSliceAxisRef.current,
+      heartSliceProgressRef.current,
       heartSliceVessels
     );
 
@@ -406,11 +527,60 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
     }
   }, [heartViewMode, heartHighlightNodes, heartColorTheme, heartSliceVessels]);
 
+  // Generic Organ Deep Dissection Explorer (Brain, Lungs/Respiratory, Digestive)
+  const prevOrganGuideIdRef = useRef<string | null>(null);
+  const prevOrganCamKeyRef = useRef<string>('');
+  useEffect(() => {
+    const sys = modelSystemRef.current;
+    if (!sys) return;
+    if (heartViewMode !== 'off') return;
+
+    const prevId = prevOrganGuideIdRef.current;
+    prevOrganGuideIdRef.current = organDeepGuide ? organDeepGuide.id : null;
+
+    sys.setOrganDeepMode(
+      organDeepGuide,
+      organDeepMode,
+      organDeepHighlightNodes,
+      organSliceAxis,
+      organSliceProgress
+    );
+
+    const camKey = organDeepGuide
+      ? `${organDeepGuide.id}|${organDeepHighlightNodes.map((h) => h.node).join(',')}`
+      : '';
+    const shouldFly = camKey !== prevOrganCamKeyRef.current;
+    prevOrganCamKeyRef.current = camKey;
+
+    if (organDeepGuide) {
+      setHoveredPart(null);
+      if (shouldFly) {
+        const hit = sys.getOrganDeepFocusTarget(organDeepGuide, organDeepHighlightNodes);
+        if (hit) {
+          const w = containerRef.current?.clientWidth || window.innerWidth || 1024;
+          const isMobile = w < 768;
+          const dist = hit.distance * (isMobile ? 1.25 : 1.0);
+          const shiftX = !isMobile ? dist * 0.12 : 0;
+          const shiftY = isMobile ? -(dist * 0.05) : 0;
+          targetLookAt.current = new THREE.Vector3(hit.target[0] + shiftX, hit.target[1] + shiftY, hit.target[2]);
+          targetCamPos.current = new THREE.Vector3(
+            hit.target[0] + shiftX + (organDeepGuide.id === 'brain' ? dist * 0.45 : 0.14),
+            hit.target[1] + shiftY + 0.08,
+            hit.target[2] + dist
+          );
+        }
+      }
+    } else if (prevId) {
+      targetLookAt.current = new THREE.Vector3(0, 0.5, 0);
+      targetCamPos.current = new THREE.Vector3(0, 0.7, 6.5);
+    }
+  }, [heartViewMode, organDeepGuide, organDeepMode, organDeepHighlightNodes, organSliceAxis, organSliceProgress]);
+
   // Update Materials & lazy-load any newly enabled layers (muscular, nervous, female)
   useEffect(() => {
     const sys = modelSystemRef.current;
     if (!sys) return;
-    if (heartViewMode === 'off') {
+    if (heartViewMode === 'off' && !organDeepGuide) {
       // Clear sub-organ highlight before updating base materials so origMats stay in sync!
       sys.setHighlightedSubOrgan(null, null);
     }
@@ -420,10 +590,10 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
       isXray,
       selectedPart ? selectedPart.id : null
     );
-    if (heartViewMode === 'off' && selectedPart?.meshFile && selectedPart?.nodeName) {
+    if (heartViewMode === 'off' && !organDeepGuide && selectedPart?.meshFile && selectedPart?.nodeName) {
       sys.setHighlightedSubOrgan(selectedPart.meshFile, selectedPart.nodeName);
     }
-  }, [systemLayers, isXray, selectedPart, heartViewMode]);
+  }, [systemLayers, isXray, selectedPart, heartViewMode, organDeepGuide]);
 
   // Update Exploded view slider
   useEffect(() => {
@@ -467,7 +637,7 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
 
   // Fast, scoped raycasting over ONLY visible & current-gender meshes
   const raycastAtCoords = useCallback((clientX: number, clientY: number) => {
-    if (prevHeartModeRef.current !== 'off') return null;
+    if (prevHeartModeRef.current !== 'off' || organDeepGuideRef.current) return null;
     if (!containerRef.current || !cameraRef.current || !modelSystemRef.current) return null;
 
     const rect = containerRef.current.getBoundingClientRect();
@@ -661,15 +831,17 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
           mctx.drawImage(img, 0, 0);
           mctx.drawImage(paintCanvasRef.current!, 0, 0);
 
-          mctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-          mctx.fillRect(20, mergedCanvas.height - 50, 480, 36);
-          mctx.font = 'bold 15px Prompt, sans-serif';
+          const titleLine = `${siteTitleRef.current || '3D Anatomy Studio'}${schoolNameRef.current ? ` • ${schoolNameRef.current}` : ''} (${genderRef.current === 'female' ? 'หญิง' : 'ชาย'})`;
+          const creditLine = 'พัฒนาเว็บโดย ว่าที่ ร.ต.ศรายุทธ พงค์ทองเมือง (Antigravity) • ตรวจสอบกายวิภาคโดย นางสาวเจตินาร์ นายนุ้ย';
+          const barW = Math.min(mergedCanvas.width - 32, 690);
+          mctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+          mctx.fillRect(16, mergedCanvas.height - 62, barW, 48);
+          mctx.font = 'bold 14px Prompt, sans-serif';
           mctx.fillStyle = '#38bdf8';
-          mctx.fillText(
-            `3D Human Anatomy Studio (${genderRef.current === 'female' ? 'Female' : 'Male'})`,
-            30,
-            mergedCanvas.height - 26
-          );
+          mctx.fillText(titleLine, 26, mergedCanvas.height - 40);
+          mctx.font = '11px Prompt, sans-serif';
+          mctx.fillStyle = '#fde68a';
+          mctx.fillText(creditLine, 26, mergedCanvas.height - 22);
 
           const finalUrl = mergedCanvas.toDataURL('image/png');
           if (onCaptureSnapshotReady) onCaptureSnapshotReady(finalUrl);
@@ -752,6 +924,32 @@ export const AnatomyCanvas: React.FC<AnatomyCanvasProps> = ({
         >
           <div className="w-5 h-5 rounded-full bg-rose-500/40 animate-ping absolute inset-0" />
           <div className="w-3 h-3 rounded-full bg-rose-500 shadow-[0_0_12px_#f43f5e] border border-white" />
+        </div>
+      )}
+
+      {/* 3D Floating Anatomical Label Pins */}
+      {showLabels && heartViewMode === 'off' && !organDeepGuide && (
+        <div className="absolute inset-0 z-20 pointer-events-none overflow-hidden">
+          {[...FLOATING_PIN_IDS_COMMON, gender === 'female' ? 'uterus' : 'prostate'].map((id) => {
+            const part = anatomicalParts.find((p) => p.id === id);
+            if (!part) return null;
+            return (
+              <button
+                key={id}
+                ref={(el) => {
+                  if (el) pinElsRef.current.set(id, el);
+                  else pinElsRef.current.delete(id);
+                }}
+                onClick={() => onSelectPart(part)}
+                className="absolute top-0 left-0 px-2 py-0.5 rounded-full bg-slate-950/88 hover:bg-sky-500 text-sky-100 hover:text-slate-950 border border-sky-400/50 text-[10px] font-bold shadow-lg flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+                style={{ opacity: 0, pointerEvents: 'none', willChange: 'transform, opacity' }}
+                title={`${part.nameEn}${part.ta2Latin ? ` • TA2: ${part.ta2Latin}` : ''}`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0" />
+                <span>{part.nameTh.replace(/\s*\(.*?\)\s*/g, '')}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 

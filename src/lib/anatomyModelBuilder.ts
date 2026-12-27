@@ -25,6 +25,7 @@ import {
   HeartSliceAxis,
   HeartViewMode,
 } from '../data/heartGuideData';
+import { OrganDeepGuide } from '../data/organDeepGuides';
 
 export interface ManifestOrganInfo {
   organ_id: string;
@@ -54,6 +55,19 @@ export interface AnatomyModelSystem {
   updateHeartSlicePlane: (axis: HeartSliceAxis, progress: number) => void;
   setHeartBeating: (beating: boolean) => void;
   getHeartFocusTarget: (nodes?: string[]) => { target: [number, number, number]; distance: number } | null;
+  setOrganDeepMode: (
+    guide: OrganDeepGuide | null,
+    mode: 'full' | 'slice',
+    highlightNodes: Array<{ meshFile: string; node: string }>,
+    sliceAxis: HeartSliceAxis,
+    sliceProgress: number
+  ) => void;
+  updateOrganSlicePlane: (axis: HeartSliceAxis, progress: number) => void;
+  getOrganDeepFocusTarget: (
+    guide: OrganDeepGuide,
+    highlightNodes: Array<{ meshFile: string; node: string }>
+  ) => { target: [number, number, number]; distance: number } | null;
+  getProjectedPinWorldPos: (partId: string, gender: Gender) => THREE.Vector3 | null;
   updateMaterials: (layers: SystemLayerMap, isXray: boolean, selectedPartId: string | null) => void;
   updateExplode: (progress: number) => void;
   setGender: (gender: Gender) => void;
@@ -227,6 +241,18 @@ function classifyMedicalMaterialStyle(
   if (partId === 'bladder') {
     return { subKind: 'bladder', color: '#d6866a', roughness: 0.34, metalness: 0.02, envMapIntensity: 0.52, polygonOffset: false };
   }
+  if (partId === 'ovaries') {
+    return { subKind: 'ovary', color: '#f2d8bc', roughness: 0.38, metalness: 0.02, envMapIntensity: 0.5, polygonOffset: false };
+  }
+  if (partId === 'testes') {
+    return { subKind: 'testis', color: '#da9b93', roughness: 0.36, metalness: 0.02, envMapIntensity: 0.5, polygonOffset: false };
+  }
+  if (partId === 'thyroid') {
+    return { subKind: 'thyroid', color: '#c6695a', roughness: 0.36, metalness: 0.02, envMapIntensity: 0.54, polygonOffset: false };
+  }
+  if (partId === 'esophagus') {
+    return { subKind: 'esophagus', color: '#ce7f6b', roughness: 0.36, metalness: 0.02, envMapIntensity: 0.5, polygonOffset: false };
+  }
   if (partId === 'uterus') {
     if (/\b(ovary)\b/i.test(label)) {
       return { subKind: 'ovary', color: '#f2d8bc', roughness: 0.38, metalness: 0.02, envMapIntensity: 0.5, polygonOffset: false };
@@ -319,6 +345,14 @@ function classifyOrganToPart(
   // 1. FEMALE DATASET (NIH HRA Visible Human Female)
   if (isFemaleDataset) {
     if (mf === 'reproductive_female.glb') {
+      if (/\bovary\b/i.test(label) && !/ligament|mesovarium|suspensory/i.test(label)) {
+        return {
+          partId: 'ovaries',
+          targetSystem: 'internal',
+          explodeDir: new THREE.Vector3(sideX * 0.45, -0.10, 0.48),
+          partGender: 'female',
+        };
+      }
       return {
         partId: 'uterus',
         targetSystem: 'internal',
@@ -403,7 +437,42 @@ function classifyOrganToPart(
         explodeDir: new THREE.Vector3(0, 0, -0.42),
       };
     }
-    if (/\b(clavicle|scapula|humerus|radius|ulna|carpal|metacarpal|scaphoid|lunate|triquetrum|pisiform|trapezium|trapezoid|capitate|hamate|upper limb|hand)\b/i.test(label)) {
+    if (/\bclavicle\b/i.test(label)) {
+      return {
+        partId: 'clavicle',
+        targetSystem: 'skeletal',
+        explodeDir: new THREE.Vector3(sideX * 0.5, 0.25, 0.35),
+      };
+    }
+    if (/\bscapula\b/i.test(label)) {
+      return {
+        partId: 'scapula',
+        targetSystem: 'skeletal',
+        explodeDir: new THREE.Vector3(sideX * 0.65, 0.15, -0.45),
+      };
+    }
+    if (/\bhumerus\b/i.test(label)) {
+      return {
+        partId: 'humerus',
+        targetSystem: 'skeletal',
+        explodeDir: new THREE.Vector3(sideX * 1.15, 0.1, 0),
+      };
+    }
+    if (/\b(radius|ulna)\b/i.test(label)) {
+      return {
+        partId: 'radius-ulna',
+        targetSystem: 'skeletal',
+        explodeDir: new THREE.Vector3(sideX * 1.35, -0.05, 0),
+      };
+    }
+    if (/\btibia\b/i.test(label)) {
+      return {
+        partId: 'tibia',
+        targetSystem: 'skeletal',
+        explodeDir: new THREE.Vector3(sideX * 0.55, -0.45, 0),
+      };
+    }
+    if (/\b(carpal|metacarpal|scaphoid|lunate|triquetrum|pisiform|trapezium|trapezoid|capitate|hamate|upper limb|hand)\b/i.test(label)) {
       return {
         partId: 'arms',
         targetSystem: 'skeletal',
@@ -435,7 +504,14 @@ function classifyOrganToPart(
         explodeDir: new THREE.Vector3(sideX * 0.5, 0.06, 0.55),
       };
     }
-    if (/\b(abdominis|oblique|pyramidalis|quadratus lumborum|iliopsoas|psoas|iliacus|diaphragm)\b/i.test(label)) {
+    if (/\bdiaphragm\b/i.test(label)) {
+      return {
+        partId: 'diaphragm',
+        targetSystem: 'muscular',
+        explodeDir: new THREE.Vector3(0, -0.04, 0.48),
+      };
+    }
+    if (/\b(abdominis|oblique|pyramidalis|quadratus lumborum|iliopsoas|psoas|iliacus)\b/i.test(label)) {
       return {
         partId: 'abdominals',
         targetSystem: 'muscular',
@@ -464,6 +540,14 @@ function classifyOrganToPart(
   }
 
   if (mf === 'reproductive_male.glb') {
+    if (/\btestis\b/i.test(label)) {
+      return {
+        partId: 'testes',
+        targetSystem: 'internal',
+        explodeDir: new THREE.Vector3(sideX * 0.35, -0.26, 0.48),
+        partGender: 'male',
+      };
+    }
     return {
       partId: 'prostate',
       targetSystem: 'internal',
@@ -483,7 +567,14 @@ function classifyOrganToPart(
         explodeDir: new THREE.Vector3(-0.32, 0.02, 0.42),
       };
     }
-    if (/\b(stomach|oesophagus|esophagus)\b/i.test(label)) {
+    if (/\b(oesophagus|esophagus)\b/i.test(label)) {
+      return {
+        partId: 'esophagus',
+        targetSystem: 'internal',
+        explodeDir: new THREE.Vector3(0, 0.14, 0.36),
+      };
+    }
+    if (/\bstomach\b/i.test(label)) {
       return {
         partId: 'stomach',
         targetSystem: 'internal',
@@ -573,6 +664,13 @@ function classifyOrganToPart(
         partId: 'brain',
         targetSystem: 'nervous',
         explodeDir: new THREE.Vector3(0, 0.45, 0.15),
+      };
+    }
+    if (/\bthyroid gland\b/i.test(label)) {
+      return {
+        partId: 'thyroid',
+        targetSystem: 'internal',
+        explodeDir: new THREE.Vector3(0, 0.22, 0.46),
       };
     }
     return {
@@ -1572,7 +1670,7 @@ export function buildAnatomyScene(
     currentLayers = layers;
     currentIsXray = isXray;
     currentSelectedPartId = selectedPartId;
-    if (heartModeActive !== 'off') return;
+    if (heartModeActive !== 'off' || organDeepActive) return;
 
     // When Skin is toggled on 100% solid opaque (not X-Ray, not inspecting a specific inner organ),
     // cleanly cull underlying systems so zero micro-clipping or double-body artifacts ever appear.
@@ -1738,10 +1836,221 @@ export function buildAnatomyScene(
     applyHeartPose(beat);
   }
 
+  let organDeepActive = false;
+  const organDeepSavedMats = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  let organDeepTempMats: THREE.Material[] = [];
+  const organClipPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 100);
+  const organDeepBox = new THREE.Box3();
+  const pinCenterCache = new Map<string, THREE.Vector3>();
+
+  function restoreOrganDeepMaterials() {
+    if (organDeepSavedMats.size > 0) {
+      organDeepSavedMats.forEach((origMat, mesh) => {
+        mesh.material = origMat;
+      });
+      organDeepSavedMats.clear();
+    }
+    for (const m of organDeepTempMats) m.dispose();
+    organDeepTempMats = [];
+  }
+
+  function updateOrganSlicePlane(axis: HeartSliceAxis, progress: number) {
+    const p = Math.max(0, Math.min(1, progress));
+    if (organDeepBox.isEmpty() || p <= 0.01) {
+      organClipPlane.set(new THREE.Vector3(0, 0, -1), 100);
+      return;
+    }
+    const min = organDeepBox.min;
+    const max = organDeepBox.max;
+    const pad = 0.04 + p * 0.86;
+    if (axis === 'coronal') {
+      const cutZ = max.z - (max.z - min.z) * pad;
+      organClipPlane.set(new THREE.Vector3(0, 0, -1), cutZ);
+    } else if (axis === 'sagittal') {
+      const cutX = min.x + (max.x - min.x) * pad;
+      organClipPlane.set(new THREE.Vector3(1, 0, 0), -cutX);
+    } else {
+      const cutY = max.y - (max.y - min.y) * pad;
+      organClipPlane.set(new THREE.Vector3(0, -1, 0), cutY);
+    }
+  }
+
+  function setOrganDeepMode(
+    guide: OrganDeepGuide | null,
+    mode: 'full' | 'slice',
+    highlightNodes: Array<{ meshFile: string; node: string }>,
+    sliceAxis: HeartSliceAxis,
+    sliceProgress: number
+  ) {
+    clearSubOrganHighlight();
+    restoreOrganDeepMaterials();
+
+    if (!guide) {
+      organDeepActive = false;
+      updateMaterials(currentLayers, currentIsXray, currentSelectedPartId);
+      return;
+    }
+
+    organDeepActive = true;
+    const allowedFiles = new Set(guide.meshFiles);
+    const guideItemsByKey = new Map<string, string>();
+    for (const it of guide.items) {
+      for (const n of it.nodes) guideItemsByKey.set(`${it.meshFile}|${n}`, it.colorHex);
+    }
+    const hiKeys = new Set(highlightNodes.map((h) => `${h.meshFile}|${h.node}`));
+    const hasHi = hiKeys.size > 0;
+
+    anatomyRoot.updateMatrixWorld(true);
+    organDeepBox.makeEmpty();
+    const candidateMeshes: THREE.Mesh[] = [];
+
+    (Object.keys(systemGroups) as BodySystem[]).forEach((sysKey) => {
+      const group = systemGroups[sysKey];
+      const showGroup = guide.visibleSystems.includes(sysKey);
+      group.visible = showGroup;
+      if (!showGroup) return;
+
+      group.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        const mf = child.userData?.meshFile as string | undefined;
+        const node = child.userData?.nodeName as string | undefined;
+        const partId = child.userData?.partId as string | undefined;
+        if (!mf || !node || !allowedFiles.has(mf)) {
+          child.visible = false;
+          return;
+        }
+        // Keep only relevant organ system structures visible
+        if (guide.id === 'brain' && partId !== 'brain') {
+          child.visible = false;
+          return;
+        }
+        if (guide.id === 'respiratory' && partId !== 'lungs' && partId !== 'trachea' && partId !== 'diaphragm') {
+          child.visible = false;
+          return;
+        }
+        if (guide.id === 'digestive' && mf === 'digestive_male.glb' && !guideItemsByKey.has(`${mf}|${node}`)) {
+          // Keep minor salivary glands hidden so main GI tract reads crisply
+          if (!/colon|stomach|liver|gallbladder|bile|pancreas|duodenum|jejunum|appendix|oesophagus/i.test(node)) {
+            child.visible = false;
+            return;
+          }
+        }
+        child.visible = true;
+        candidateMeshes.push(child);
+        organDeepBox.expandByObject(child);
+      });
+    });
+
+    if (mode === 'slice' && guide.supportsSlice) {
+      updateOrganSlicePlane(sliceAxis, sliceProgress);
+    } else {
+      organClipPlane.set(new THREE.Vector3(0, 0, -1), 100);
+    }
+
+    for (const mesh of candidateMeshes) {
+      const mf = String(mesh.userData?.meshFile || '');
+      const node = String(mesh.userData?.nodeName || '');
+      const key = `${mf}|${node}`;
+      const isHi = hiKeys.has(key);
+      const isGuideItem = guideItemsByKey.has(key);
+      const customHex = guideItemsByKey.get(key);
+      const origMat = mesh.material as THREE.MeshStandardMaterial;
+
+      organDeepSavedMats.set(mesh, mesh.material);
+      const baseColor = customHex
+        ? new THREE.Color(customHex)
+        : origMat?.color
+        ? origMat.color.clone()
+        : new THREE.Color('#d8cfc0');
+
+      const shouldSlice = mode === 'slice' && guide.supportsSlice && !isHi && !isGuideItem;
+      let opacity = 1.0;
+      if (hasHi && !isHi) {
+        opacity = isGuideItem ? 0.42 : 0.20;
+      } else if (mode === 'slice' && guide.id === 'brain' && !isGuideItem && !isHi) {
+        opacity = 0.88;
+      }
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: baseColor,
+        roughness: 0.36,
+        metalness: 0.02,
+        envMapIntensity: 0.56,
+        transparent: opacity < 0.98,
+        opacity,
+        depthWrite: opacity >= 0.98,
+        side: THREE.DoubleSide,
+        clippingPlanes: shouldSlice ? [organClipPlane] : [],
+        emissive: isHi ? new THREE.Color('#38bdf8') : new THREE.Color('#000000'),
+        emissiveIntensity: isHi ? 0.52 : 0,
+      });
+      organDeepTempMats.push(mat);
+      mesh.material = mat;
+    }
+  }
+
+  function getOrganDeepFocusTarget(
+    guide: OrganDeepGuide,
+    highlightNodes: Array<{ meshFile: string; node: string }>
+  ): { target: [number, number, number]; distance: number } | null {
+    anatomyRoot.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    if (highlightNodes.length > 0) {
+      for (const h of highlightNodes) {
+        const list = nodeMeshesMap.get(`${h.meshFile}|${h.node}`);
+        if (list) for (const m of list) box.expandByObject(m);
+      }
+    } else {
+      for (const it of guide.items) {
+        for (const n of it.nodes) {
+          const list = nodeMeshesMap.get(`${it.meshFile}|${n}`);
+          if (list) for (const m of list) box.expandByObject(m);
+        }
+      }
+    }
+    if (box.isEmpty()) return null;
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+    const maxDim = Math.max(size.x, size.y, size.z, 0.14);
+    const isWhole = highlightNodes.length === 0;
+    const distance = isWhole
+      ? Math.max(0.95, Math.min(2.6, maxDim * 2.55))
+      : Math.max(0.55, Math.min(1.7, maxDim * 2.9));
+    return { target: [center.x, center.y, center.z], distance };
+  }
+
+  function getProjectedPinWorldPos(partId: string, gender: Gender): THREE.Vector3 | null {
+    const cacheKey = `${gender}|${partId}`;
+    const cached = pinCenterCache.get(cacheKey);
+    if (cached) return cached;
+
+    anatomyRoot.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    let count = 0;
+    for (const obj of clickableObjects) {
+      if (!(obj instanceof THREE.Mesh)) continue;
+      if (obj.userData?.partId !== partId) continue;
+      const pg = obj.userData?.gender as Gender | undefined;
+      if (pg && pg !== gender) continue;
+      if (!obj.visible) continue;
+      box.expandByObject(obj);
+      count++;
+      if (count >= 25) break;
+    }
+    if (box.isEmpty()) return null;
+    const ctr = new THREE.Vector3();
+    box.getCenter(ctr);
+    pinCenterCache.set(cacheKey, ctr);
+    return ctr;
+  }
+
   function dispose() {
     disposed = true;
     clearSubOrganHighlight();
     restoreHeartModeMaterials();
+    restoreOrganDeepMaterials();
     // Free all geometries, procedural textures & materials cleanly to prevent GPU/RAM leaks
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();
@@ -1785,6 +2094,10 @@ export function buildAnatomyScene(
     updateHeartSlicePlane,
     setHeartBeating,
     getHeartFocusTarget,
+    setOrganDeepMode,
+    updateOrganSlicePlane,
+    getOrganDeepFocusTarget,
+    getProjectedPinWorldPos,
     updateMaterials,
     updateExplode,
     setGender: applyGenderDimorphism,

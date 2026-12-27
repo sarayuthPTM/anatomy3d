@@ -16,6 +16,7 @@ import {
   Sliders,
   Settings,
   HeartPulse,
+  Tag,
 } from 'lucide-react';
 import { CameraPreset } from '../types/anatomy';
 import { cameraPresets } from '../data/anatomyData';
@@ -37,6 +38,8 @@ interface TeacherToolbarProps {
   onOpenAdmin: () => void;
   isHeartMode: boolean;
   onToggleHeartMode: () => void;
+  showLabels?: boolean;
+  onToggleLabels?: () => void;
   onResetView: () => void;
 }
 
@@ -57,6 +60,8 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
   onOpenAdmin,
   isHeartMode,
   onToggleHeartMode,
+  showLabels = false,
+  onToggleLabels,
   onResetView,
 }) => {
   const [showPresetsMenu, setShowPresetsMenu] = useState(false);
@@ -260,6 +265,22 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
         </button>
 
         <div className="h-6 w-px bg-slate-700 mx-0.5 flex-shrink-0" />
+
+        {/* 3D Floating Anatomical Labels Toggle */}
+        {onToggleLabels && (
+          <button
+            onClick={onToggleLabels}
+            className={`p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all whitespace-nowrap flex-shrink-0 cursor-pointer ${
+              showLabels
+                ? 'bg-sky-500 text-slate-950 border-sky-300 shadow-lg shadow-sky-500/25'
+                : 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-slate-200'
+            }`}
+            title="เปิด/ปิดป้ายชื่ออวัยวะ 3 มิติลอยตัวบนโมเดล"
+          >
+            <Tag className="w-4 h-4 flex-shrink-0" />
+            <span className="hidden lg:inline">ป้ายชื่อ</span>
+          </button>
+        )}
 
         {/* Deep Heart Explorer Trigger */}
         <button
